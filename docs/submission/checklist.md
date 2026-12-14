@@ -26,7 +26,7 @@
 
 ## Before you press submit
 
-- [ ] Replace every `<REPO_URL>` in devpost.md, tutorial.md and the video end card.
+- [ ] Replace every `https://github.com/lblommesteyn/bike360` in devpost.md, tutorial.md and the video end card.
 - [ ] Confirm `qnx/resmgr.c` exists and the devpost.md row about it matches what shipped. Remove the row if it didn't ship.
 - [ ] Repo README build steps tested once from a clean clone.
 - [ ] Video under 3:00, public, link pasted.

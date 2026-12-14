@@ -7,7 +7,7 @@ You have one loop that must never be late, such as an alarm, a motor controller 
 3. start the critical process from the boot image, and
 4. prove it with a kernel trace.
 
-Everything here runs on the free QNX Everywhere SDP 8.0 with a QEMU x86_64 target. It comes from building [Bike360](<REPO_URL>), where we measured every step. Numbers below are from that project: QNX 8.0 in QEMU with KVM, 4 vCPUs, on Windows/WSL2.
+Everything here runs on the free QNX Everywhere SDP 8.0 with a QEMU x86_64 target. It comes from building [Bike360](https://github.com/lblommesteyn/bike360), where we measured every step. Numbers below are from that project: QNX 8.0 in QEMU with KVM, 4 vCPUs, on Windows/WSL2.
 
 **You need:** QNX SDP 8.0 installed (QNX Everywhere license), a Linux host or WSL2 with QEMU (KVM if available), and about 45 minutes.
 
