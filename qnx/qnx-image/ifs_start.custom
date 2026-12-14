@@ -1,0 +1,5 @@
+# local/snippets/ifs_start.custom
+# Bike360 safety core: first thing after the kernel. It waits for the sensor link,
+# the network and the data disk on its own; the alarm path is live from here.
+display_msg "---> Bike360 safety core (boot image)"
+bike360 run --tcp 7000 --web /proc/boot/bike360.html --priority 40 --isolate 1 --log /data/var/bike360/events.jsonl &

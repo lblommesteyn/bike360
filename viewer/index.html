@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Replay lab — Bike360</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="app-header">
+    <a class="brand" href="/" aria-label="Bike360 home"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5"/></svg>bike360<span class="brand-divider"></span><span class="product-name">Replay lab</span></a>
+    <span class="local"><i></i> Local workspace</span>
+  </header>
+
+  <main>
+    <div class="page-heading">
+      <div><div class="breadcrumb">Workspace <span>/</span> Analysis</div><h1>Replay lab</h1><p>Review a pass, inspect a measurement, test a failure.</p></div>
+      <div class="file-actions">
+        <label class="file-button" for="import"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13V3m-4 4 4-4 4 4M4 12v5h12v-5"/></svg>Import recording<input id="import" type="file" accept=".jsonl,.ndjson,.json,.txt"></label>
+        <details class="export-menu"><summary>Export <span aria-hidden="true">⌄</span></summary><div class="export-options"><button id="exportBundle">Recording with metadata<span>.bike360.json</span></button><button id="export">Observations only<span>.jsonl</span></button><button id="exportEvents">Event report<span>.json</span></button></div></details>
+      </div>
+    </div>
+
+    <p id="error" role="alert" hidden></p>
+    <div class="lab-layout">
+      <section class="configuration" aria-label="Recording controls">
+        <div class="section-label">Recording</div>
+        <div class="source-tag" id="sourceTag">Synthetic recording<br><small>No hardware connected</small></div>
+        <div class="control-group">
+          <label for="scenario">Scene</label>
+          <select id="scenario"><option value="close_pass">Close pass</option><option value="wide_pass">Wide pass</option><option value="two_passes">Two passes</option><option value="wall">Wall / false positive</option><option value="sparse_returns">Sparse returns</option></select>
+          <label for="fault">Sensor fault</label>
+          <select id="fault"><option value="none">None</option><option value="disconnect">Disconnect</option><option value="delay">Delayed data · 300 ms</option><option value="tilt">Excessive lean</option><option value="invalid_returns">Invalid returns</option></select>
+          <p class="field-help">Applied at 4.5–5.6 s in simulated scenes.</p>
+          <label for="threshold">Proximity threshold</label>
+          <select id="threshold"><option value="1">1.0 m</option><option value="1.5" selected>1.5 m</option><option value="2">2.0 m</option><option value="2.5">2.5 m</option></select>
+          <button class="primary" id="generate">Load scene <span aria-hidden="true">↗</span></button>
+        </div>
+        <details class="advanced"><summary>Packet tests</summary><p>Replay simulated binary packets through the decoder.</p><label class="check-control"><input id="wireCorrupt" type="checkbox"><span>Corrupt packets</span></label><button id="wire">Load packet recording</button></details>
+        <details class="advanced calibration-panel"><summary>Mount calibration</summary>
+          <p>Planar assumptions applied to analysis. Raw measurements stay unchanged.</p>
+          <form id="calibrationForm">
+            <label for="mountYaw">Yaw · degrees</label><input id="mountYaw" type="number" min="-360" max="360" step="1" value="0" required>
+            <label for="mountForward">Sensor forward offset · m</label><input id="mountForward" type="number" min="-5" max="5" step="0.01" value="0" required>
+            <label for="mountLeft">Sensor left offset · m</label><input id="mountLeft" type="number" min="-5" max="5" step="0.01" value="0" required>
+            <label for="blockedSectors">Blocked sectors · degrees</label><input id="blockedSectors" placeholder="150:210, 330:15" aria-describedby="maskHelp"><p id="maskHelp">Start:end intervals, separated by commas. Angles follow the rider frame.</p>
+            <label class="check-control"><input id="bodyProxyEnabled" type="checkbox"><span>Estimate body proxy</span></label>
+            <label for="bodyHalfLength">Body half length · m</label><input id="bodyHalfLength" type="number" min="0.01" max="3" step="0.01" value="0.5" required>
+            <label for="bodyHalfWidth">Body half width · m</label><input id="bodyHalfWidth" type="number" min="0.01" max="3" step="0.01" value="0.3" required>
+            <button type="submit">Apply calibration</button>
+          </form>
+        </details>
+        <div class="config-note"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 9v5M10 6v1"/></svg><p>This workspace uses recorded or simulated data. No live sensor is connected.</p></div>
+      </section>
+
+      <div class="analysis">
+        <div class="workspace">
+          <section class="scan-panel">
+            <div class="panel-head"><div><h2>Scan view</h2><span class="panel-caption">Top view · distances from sensor</span><span class="panel-caption" id="coverageNote" hidden>Masked sectors are excluded from analysis.</span></div><span class="pill" id="health" role="status">Waiting</span></div>
+            <div class="canvas-wrap"><canvas id="scan" aria-label="Top view of lidar points and configured left passing sector"></canvas><div class="canvas-key"><span><i class="dot surface"></i>Surface return</span><span><i class="dot proximity"></i>Within threshold</span><span class="plot-scale">6 m radius</span></div></div>
+            <div class="playback">
+              <div class="transport"><button id="play" aria-label="Play recording">▶ Play</button><button id="restart" aria-label="Restart recording" title="Restart recording">↺</button><output id="clock">0.00 / 12.00 s</output><label class="speed-label" for="speed">Speed<select id="speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label></div>
+              <input id="seek" type="range" min="0" max="120" value="0" aria-label="Recording position">
+              <div class="timeline" id="timeline" aria-label="Candidate timeline"></div>
+              <div class="timeline-labels"><span>Candidate intervals</span><span>Click an interval to inspect</span></div>
+            </div>
+          </section>
+
+          <aside class="inspector">
+            <section class="reading"><div class="section-label">Observation</div><div class="range"><strong id="range">—</strong><span>m</span></div><p class="metric-caption">Minimum candidate range</p><div class="facts"><div><span>Detection</span><strong id="detection">No candidate</strong></div><div><span>Data age</span><strong id="age">—</strong></div><div><span>Rider tilt</span><strong id="tilt">—</strong></div><div><span>Observation</span><strong id="sequence">—</strong></div><div id="bodyProxyFact" hidden><span>Body proxy</span><strong id="bodyProxy">—</strong></div></div><div class="surface-tracks" id="surfaceTracks" aria-label="Surface tracks"></div><p class="note">Track IDs refer to surfaces, not identified vehicles. Dashed boxes are held observations; ? marks ambiguous association. Body proxy is a planar estimate, not validated passing clearance.</p></section>
+            <section class="summary"><div class="section-label">Session</div><div class="counts"><div><strong id="candidates">0</strong><span>Candidates</span></div><div><strong id="incomplete">0</strong><span>Incomplete</span></div><div><strong id="p99">—</strong><span>P99 age · ms</span></div></div></section>
+            <details class="method-notes"><summary>About this recording</summary><p id="provenance"></p><p>Nearby surfaces are candidates; object identity is unknown. P99 age describes input timestamps, not processing latency.</p></details>
+          </aside>
+        </div>
+
+        <section class="event-section"><div class="panel-head"><div><h2>Event log</h2><span class="panel-caption">Select a timestamp to inspect the observation.</span></div><span id="eventCount">0 events</span></div><div class="table-wrap"><table><thead><tr><th scope="col">Time</th><th scope="col">Event</th><th scope="col">Detail</th><th scope="col">Min. range</th></tr></thead><tbody id="events"></tbody></table></div></section>
+        <details class="video-panel"><summary>Video reference <span>Local file · manual alignment</span></summary>
+          <div class="video-tools">
+            <label class="file-button" for="videoFile">Choose video<input id="videoFile" type="file" accept="video/*"></label>
+            <label>Offset · seconds<input id="videoOffset" type="number" min="-86400" max="86400" step="0.001" value="0" required></label>
+            <label>Clock rate<input id="videoRate" type="number" min="0.5" max="2" step="0.0001" value="1" required></label>
+            <label class="check-control"><input id="followVideo" type="checkbox" checked><span>Follow replay</span></label>
+            <button id="applyVideoSync" type="button">Apply timing</button>
+            <button id="alignVideo" type="button">Align current frames</button>
+          </div>
+          <p class="video-help" id="videoNote">Select a local video. Video bytes stay in this browser; exports retain alignment settings and the file name only. Select matching moments in the replay and video, then align.</p>
+          <div class="video-frame"><video id="referenceVideo" controls preload="metadata" playsinline></video><span id="videoCoverage" hidden>Outside video coverage</span></div>
+        </details>
+      </div>
+    </div>
+    <footer><span>Bike360 <span class="footer-dot">·</span> Research prototype</span><p>Simulation validates software behavior. Outdoor detection and passing clearance require hardware testing.</p></footer>
+  </main>
+  <script src="/app.js" defer></script>
+  <script src="/video.js" defer></script>
+</body>
+</html>

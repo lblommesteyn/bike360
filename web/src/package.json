@@ -1,0 +1,11 @@
+{
+  "name": "bike360-web",
+  "private": true,
+  "scripts": {
+    "build": "esbuild scene.js --bundle --minify --format=iife --global-name=Scene3D --outfile=dist/scene.js && node build.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0",
+    "three": "^0.170.0"
+  }
+}

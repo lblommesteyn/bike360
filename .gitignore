@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+recording.jsonl
+runs/
+qnx/build/
+clips/
+web/src/node_modules/
+web/src/dist/
+demo/footage/*.mp4
+.DS_Store
+tools/qnx_push_web.sh

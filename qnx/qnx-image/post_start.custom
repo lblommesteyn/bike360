@@ -1,0 +1,2 @@
+echo "---> Starting bike360"
+# bike360 now starts from the boot image (ifs_start.custom)

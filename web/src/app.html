@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#dde6f8">
+<title>Bike360</title>
+<style>
+:root{
+  --bg:#dde6f8; --ink:#1b2230; --dim:#6b7588; --faint:#a4adc0; --hair:rgba(27,34,48,.08);
+  --glass:rgba(255,255,255,.80); --glass2:rgba(255,255,255,.62);
+  --blue:#2f6bff; --blue2:#5f8fff; --caution:#ff9500; --alert:#ff3b30; --lost:#7d84a0; --good:#18b26b;
+  --s:var(--blue); --s-rgb:47,107,255;
+  --shadow:0 10px 30px rgba(43,64,128,.14),0 2px 6px rgba(43,64,128,.06);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0}
+html,body{background:var(--bg);color:var(--ink);height:100%;overscroll-behavior:none}
+body{font:15px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Inter",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+.num{font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+button{font:inherit;color:inherit}
+#scene{position:fixed;inset:0;width:100%;height:100%;display:block}
+.vignette{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .25s;
+  box-shadow:inset 0 0 90px 6px rgba(255,59,48,.45)}
+.vignette.on{animation:vig .6s ease-in-out infinite}
+@keyframes vig{0%,100%{opacity:.25}50%{opacity:.8}}
+
+/* 360 tab, top centre, like a camera-view badge */
+.tab360{position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:6;padding:calc(env(safe-area-inset-top) + 4px) 16px 7px;
+  background:rgba(38,43,54,.86);color:#fff;border-radius:0 0 16px 16px;display:flex;align-items:center;gap:7px;
+  font:700 13px -apple-system,system-ui;letter-spacing:.02em;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.tab360 i{width:7px;height:7px;border-radius:50%;background:var(--faint)}
+.tab360 i.ok{background:#4ade80;box-shadow:0 0 8px #4ade80}
+.tab360 i.bad{background:var(--alert);box-shadow:0 0 8px var(--alert)}
+
+/* floating status card */
+.card{position:fixed;z-index:5;left:14px;right:14px;top:calc(env(safe-area-inset-top) + 44px);max-width:400px;
+  background:var(--glass);backdrop-filter:blur(22px) saturate(1.4);-webkit-backdrop-filter:blur(22px) saturate(1.4);
+  border-radius:22px;box-shadow:var(--shadow);overflow:hidden}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);background:rgba(230,236,248,.7);position:relative}
+.seg button{border:0;background:none;padding:12px 0 11px;font-weight:600;font-size:15px;color:var(--dim);position:relative;z-index:1;transition:color .2s}
+.seg button.on{color:var(--blue)}
+.seg .ind{position:absolute;top:0;bottom:0;width:33.334%;background:var(--glass);border-radius:18px 18px 0 0;transition:transform .35s cubic-bezier(.3,1.3,.5,1)}
+.seg .ind::before,.seg .ind::after{content:"";position:absolute;bottom:0;width:18px;height:18px;background:radial-gradient(circle at 0 0,transparent 17.5px,var(--glass) 18px)}
+.seg .ind::before{left:-18px;background:radial-gradient(circle at 0 0,transparent 17.5px,var(--glass) 18px)}
+.seg .ind::after{right:-18px;background:radial-gradient(circle at 100% 0,transparent 17.5px,var(--glass) 18px)}
+.body{padding:16px 16px 6px 18px;display:grid;grid-template-columns:1fr auto;align-items:start;column-gap:12px}
+.eyebrow{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--s);transition:color .25s}
+.eyebrow .dot{width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 0 3px rgba(var(--s-rgb),.18)}
+.hero{grid-column:1;display:flex;align-items:baseline;gap:6px;margin-top:4px;line-height:1}
+.hero #heroV{font-size:40px;font-weight:700;letter-spacing:-.035em}
+.hero #heroV.word{font-size:30px;letter-spacing:-.025em}
+.hu{font-size:16px;font-weight:600;color:var(--dim)}
+.sub{color:var(--dim);font-size:14px;grid-column:1;margin-top:7px;min-height:19px}
+.go{grid-row:1/4;grid-column:2;align-self:center;width:58px;height:58px;border-radius:50%;border:0;position:relative;display:flex;align-items:center;justify-content:center;color:#fff;
+  background:linear-gradient(150deg,#78a3ff 0%,#2f6bff 52%,#2155e0 100%);box-shadow:0 10px 22px -4px rgba(47,107,255,.5),inset 0 1px 0 rgba(255,255,255,.45),inset 0 -2px 6px rgba(0,30,120,.18);transition:transform .15s,background .3s,box-shadow .3s}
+.go:active{transform:scale(.93)}
+.go svg{width:24px;height:24px;transition:opacity .2s,transform .3s}
+.go .i-on{position:absolute;opacity:0;transform:scale(.6)}
+.go.on .i-off{opacity:0;transform:scale(.6)}.go.on .i-on{opacity:1;transform:none}
+.go.on{background:linear-gradient(150deg,#5fe3a0 0%,#18b26b 55%,#0f9459 100%);box-shadow:0 10px 22px -4px rgba(24,178,107,.45),inset 0 1px 0 rgba(255,255,255,.45)}
+.go-lbl{position:absolute;bottom:-19px;left:50%;transform:translateX(-50%);font-size:10.5px;font-weight:600;color:var(--dim);white-space:nowrap}
+.gauge{padding:14px 18px 14px}
+.track{position:relative;height:8px;border-radius:9px;display:flex;gap:3px;margin:12px 0 0 26px}
+.track .z{display:block;height:100%;border-radius:9px;flex:1;transition:opacity .3s}
+.track .za{background:linear-gradient(90deg,#ff3b30,#ff6a4d)}.track .zc{background:linear-gradient(90deg,#ff9500,#ffc04d)}.track .zf{background:linear-gradient(90deg,#6d9bff,#bcd0ff)}
+.track .z{opacity:.28}
+.card[data-st="ALERT"] .za,.card[data-st="CAUTION"] .zc,.card[data-st="CLEAR"] .zf{opacity:1}
+.me{position:absolute;left:-28px;top:50%;transform:translateY(-50%);width:22px;height:22px;color:var(--ink)}
+.me svg{width:22px;height:22px}
+.marker{position:absolute;top:50%;left:0;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;background:#fff;color:var(--s);display:flex;align-items:center;justify-content:center;
+  box-shadow:0 4px 12px rgba(27,34,48,.22),0 0 0 3px rgba(var(--s-rgb),.25);opacity:0;transition:opacity .25s,color .25s,box-shadow .25s;will-change:transform}
+.marker.on{opacity:1}
+.marker svg{width:17px;height:17px}
+.ticks{position:relative;height:14px;margin:9px 0 0 26px;font-size:11px;color:var(--faint);font-weight:600}
+.ticks span{position:absolute;transform:translateX(-50%)}
+.ticks span:first-child{left:-27px;transform:none}
+.ticks span:last-child{transform:none}
+/* alert: the whole card turns red so it reads at a glance on the bars */
+.card{transition:background .25s,color .25s,box-shadow .25s}
+.card.alert{background:linear-gradient(160deg,#ff6257 0%,#ff3b30 55%,#e2271c 100%);color:#fff;box-shadow:0 16px 40px -6px rgba(255,59,48,.55)}
+.card.alert .seg{background:rgba(0,0,0,.08)}.card.alert .seg button{color:rgba(255,255,255,.75)}.card.alert .seg button.on{color:#ff3b30}
+.card.alert .seg .ind,.card.alert .seg .ind::before,.card.alert .seg .ind::after{--glass:#fff}
+.card.alert .eyebrow,.card.alert .sub,.card.alert .hu,.card.alert .ticks,.card.alert .go-lbl{color:#fff}
+.card.alert .eyebrow .dot{box-shadow:0 0 0 3px rgba(255,255,255,.3);animation:blink .5s steps(2) infinite}
+@keyframes blink{50%{opacity:.2}}
+.card.alert .track .z{opacity:.45;background:rgba(255,255,255,.9)}.card.alert .track .za{opacity:1}
+.card.alert .badge{background:#fff;color:#ff3b30}
+.card.alert .me{color:#fff}.card.alert .marker{color:#ff3b30;box-shadow:0 4px 12px rgba(0,0,0,.25),0 0 0 3px rgba(255,255,255,.5)}
+.card.alert .go{background:#fff;color:#ff3b30;box-shadow:0 10px 22px -4px rgba(120,0,0,.35)}
+.haze{position:fixed;left:0;right:0;pointer-events:none;z-index:3}
+.haze.top{top:0;height:230px;background:linear-gradient(180deg,rgba(221,230,248,.95),rgba(221,230,248,.55) 45%,rgba(221,230,248,0))}
+.haze.bot{bottom:0;height:120px;background:linear-gradient(0deg,rgba(221,230,248,.75),rgba(221,230,248,0))}
+
+/* distance tag that follows the car */
+.tag3d{position:fixed;z-index:4;left:0;top:0;pointer-events:none;transform:translate(-50%,-100%);opacity:0;transition:opacity .2s;
+  background:#fff;border-radius:12px;padding:5px 10px 5px 9px;box-shadow:var(--shadow);display:flex;align-items:center;gap:6px;
+  font:700 15px -apple-system,system-ui;white-space:nowrap}
+.tag3d i{width:8px;height:8px;border-radius:50%;background:var(--s)}
+.tag3d::after{content:"";position:absolute;left:50%;bottom:-5px;width:10px;height:10px;background:#fff;transform:translateX(-50%) rotate(45deg);border-radius:2px}
+.tag3d small{font-weight:600;color:var(--dim);font-size:12px}
+.tag3d.alert{background:var(--alert);color:#fff}.tag3d.alert::after{background:var(--alert)}.tag3d.alert i{background:#fff}.tag3d.alert small{color:rgba(255,255,255,.85)}
+
+/* bottom dock */
+.dock{position:fixed;z-index:5;left:14px;right:14px;bottom:calc(env(safe-area-inset-bottom) + 14px);display:flex;gap:10px;align-items:center;transition:opacity .25s,transform .35s}
+body.sheet-open .dock{opacity:0;transform:translateY(20px);pointer-events:none}
+.fab{flex:none;width:58px;height:58px;border-radius:50%;border:0;background:var(--glass);backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);box-shadow:var(--shadow);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10px;font-weight:600;color:var(--ink);transition:transform .15s}
+.fab svg{width:21px;height:21px}
+.fab:active{transform:scale(.93)}
+.ride{margin-left:auto;height:58px;border-radius:29px;background:var(--glass);backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);box-shadow:var(--shadow);
+  display:flex;align-items:center;gap:14px;padding:0 20px}
+.ride>div{display:flex;flex-direction:column;align-items:flex-start;line-height:1.1}
+.ride b{font-size:18px;font-weight:700}
+.ride span{font-size:10.5px;color:var(--dim);font-weight:600}
+.ride i{width:1px;height:26px;background:var(--hair)}
+.ride.bump b#passCount{animation:bump .5s cubic-bezier(.3,1.6,.5,1)}
+@keyframes bump{40%{transform:scale(1.35);color:var(--alert)}}
+
+/* sheets for Passes and System */
+.sheet{position:fixed;z-index:4;left:0;right:0;bottom:0;top:var(--sheet-top,220px);background:rgba(243,246,253,.9);
+  backdrop-filter:blur(26px) saturate(1.3);-webkit-backdrop-filter:blur(26px) saturate(1.3);border-radius:26px 26px 0 0;box-shadow:0 -10px 40px rgba(43,64,128,.12);
+  transform:translateY(105%);transition:transform .45s cubic-bezier(.2,.9,.25,1);overflow-y:auto;-webkit-overflow-scrolling:touch;
+  padding:12px 14px calc(env(safe-area-inset-bottom) + 100px)}
+.sheet.on{transform:none}
+.grab{width:38px;height:5px;border-radius:9px;background:rgba(27,34,48,.15);margin:0 auto 12px}
+.h1{font-size:24px;font-weight:750;letter-spacing:-.02em;margin:2px 4px 4px}
+.lead{color:var(--dim);margin:0 4px 14px;font-size:14px}
+.box{background:#fff;border-radius:20px;padding:14px 16px;margin-bottom:12px;box-shadow:0 4px 16px rgba(43,64,128,.06)}
+.box h3{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);font-weight:650;margin-bottom:10px;display:flex;justify-content:space-between;gap:8px}
+.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.trio b{display:block;font-size:26px;font-weight:700}
+.trio small{color:var(--dim);font-size:12px}
+.pass{display:grid;grid-template-columns:84px 1fr;gap:12px;padding:10px;border-radius:18px;background:#fff;margin-bottom:10px;box-shadow:0 4px 16px rgba(43,64,128,.06);border:1.5px solid transparent}
+.pass.active{border-color:var(--alert)}
+.thumb{width:84px;height:84px;border-radius:14px;background:#e9eef9 center/cover;display:flex;align-items:center;justify-content:center;color:var(--faint);font-size:11px;position:relative;overflow:hidden;text-decoration:none}
+.thumb .d{position:absolute;left:7px;bottom:6px;font-weight:700;font-size:12px;color:#fff;background:rgba(27,34,48,.55);padding:1px 6px;border-radius:8px}
+.thumb .play{position:absolute;width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.9);display:flex;align-items:center;justify-content:center}
+.pass .t{display:flex;justify-content:space-between;align-items:center}
+.pass .t b{font-size:21px}
+.pass .m{color:var(--dim);font-size:13px;margin-top:3px}
+.bar{height:6px;border-radius:9px;background:#edf1fa;margin-top:10px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,var(--alert),var(--caution))}
+.pill{font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:99px;background:#edf1fa;color:var(--dim)}
+.pill.red{background:var(--alert);color:#fff}.pill.blue{background:rgba(47,107,255,.12);color:var(--blue)}.pill.purple{background:rgba(125,132,160,.15);color:var(--lost)}
+.btn{width:100%;padding:15px;border-radius:18px;border:0;background:linear-gradient(145deg,#6d9bff,#2f6bff 55%,#2457e6);color:#fff;font-weight:650;font-size:15px;box-shadow:0 8px 18px rgba(47,107,255,.28)}
+.empty{color:var(--dim);font-size:14px;padding:22px 4px;text-align:center}
+.law{font-size:12.5px;color:var(--dim);margin:12px 6px 0;text-align:center}
+
+.arch{display:grid;gap:8px}
+.proc{display:grid;grid-template-columns:10px 1fr auto;gap:12px;align-items:center;padding:12px;border-radius:16px;background:#f5f7fc;border:1.5px solid transparent;transition:border-color .3s,background .3s}
+.proc .led{width:10px;height:10px;border-radius:50%;background:var(--good);box-shadow:0 0 0 4px rgba(24,178,107,.15)}
+.proc.down{border-color:var(--alert);background:#fff3f2}
+.proc.down .led{background:var(--alert);box-shadow:0 0 0 4px rgba(255,59,48,.15)}
+.proc.busy .led{background:var(--caution);box-shadow:0 0 0 4px rgba(255,149,0,.15)}
+.proc b{font-size:15px}.proc small{display:block;color:var(--dim);font-size:12px;margin-top:2px}
+.proc .r{text-align:right;font-size:12px;color:var(--dim)}
+.proc .r b{display:block;font-size:17px;color:var(--ink)}
+.wall{font-size:11px;color:var(--blue);text-align:center;letter-spacing:.08em;text-transform:uppercase;font-weight:650;padding:2px 0;display:flex;align-items:center;gap:8px}
+.wall::before,.wall::after{content:"";flex:1;height:1.5px;background:repeating-linear-gradient(90deg,rgba(47,107,255,.5) 0 5px,transparent 5px 10px)}
+.chaos{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.chaos button{padding:14px 6px 12px;border-radius:16px;border:0;background:#fff3f2;color:#d92d20;font-weight:650;font-size:13px;display:flex;flex-direction:column;align-items:center;gap:7px}
+.chaos button svg{width:22px;height:22px}
+.chaos button:active{transform:scale(.97)}
+.chaos button:disabled{opacity:.45}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:0 14px;font-size:13px}
+.kv div{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--hair)}
+.kv span:first-child{color:var(--dim)}
+.kv span:last-child{font-variant-numeric:tabular-nums;font-weight:600}
+.log{font:12px/1.5 ui-monospace,"SF Mono",Menlo,monospace;color:#3b4456;max-height:190px;overflow:auto}
+.log div{padding:4px 0;border-bottom:1px solid var(--hair)}
+.log em{color:var(--faint);font-style:normal;margin-right:8px}
+.log .bad{color:#d92d20}.log .good{color:#0f8f55}.log .warn{color:#b86e00}
+svg.chart{display:block;width:100%;height:110px}
+.trlead{font-size:12.5px;color:var(--dim);margin:-4px 0 10px}
+.lanes{display:grid;gap:6px}
+.lane{display:grid;grid-template-columns:44px 1fr;align-items:center;gap:8px;font-size:11px;color:var(--dim);font-weight:600}
+.lane b{color:var(--ink);font-weight:700}
+.lane svg{display:block;width:100%;height:22px;border-radius:6px;background:#e6ebf6}
+.lane.res svg{box-shadow:0 0 0 1.5px rgba(47,107,255,.55)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:9px;font-size:11px;color:var(--dim)}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.trbtns{display:flex;gap:8px;margin-top:12px}
+.trbtns button,.trbtns a{flex:1;text-align:center;padding:11px;border-radius:14px;border:0;font-weight:650;font-size:13px;text-decoration:none}
+.trbtns button{background:#edf2ff;color:var(--blue)}
+.trbtns a{background:#f3f5fa;color:var(--ink)}
+
+.down-banner{position:fixed;z-index:8;left:14px;right:14px;bottom:calc(env(safe-area-inset-bottom) + 88px);max-width:420px;padding:12px 14px;border-radius:18px;
+  background:#fff;box-shadow:var(--shadow);border-left:4px solid var(--alert);display:none;gap:10px;align-items:center;font-size:13.5px}
+.down-banner.on{display:flex}
+.spin{width:16px;height:16px;border-radius:50%;border:2px solid rgba(255,59,48,.2);border-top-color:var(--alert);animation:sp .8s linear infinite;flex:none}
+@keyframes sp{to{transform:rotate(360deg)}}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 92px);transform:translateX(-50%) translateY(20px);opacity:0;z-index:9;background:rgba(27,34,48,.92);color:#fff;
+  padding:11px 16px;border-radius:16px;font-size:13.5px;transition:all .3s;max-width:90vw;text-align:center;pointer-events:none}
+.toast.on{opacity:1;transform:translateX(-50%)}
+.badge{position:absolute;top:5px;right:8px;background:var(--alert);color:#fff;font-size:10px;font-weight:700;border-radius:99px;padding:1px 6px;display:none}
+@media (min-width:700px){.sheet{left:auto;width:440px;right:14px;top:calc(env(safe-area-inset-top) + 44px);border-radius:26px;bottom:14px}.down-banner{left:14px}}
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div class="vignette" id="vig"></div>
+
+<div class="tab360"><i id="linkDot"></i><span id="linkText">BIKE 360</span></div>
+
+<div class="card" id="card">
+  <div class="seg" id="seg">
+    <div class="ind" id="ind"></div>
+    <button class="on" data-s="ride">Radar</button>
+    <button data-s="passes">Passes<span class="badge" id="badge"></span></button>
+    <button data-s="system">System</button>
+  </div>
+  <div class="body">
+    <div class="eyebrow"><span class="dot"></span><span id="eyebrow">Connecting</span></div>
+    <div class="hero"><span class="num" id="heroV">--</span><span class="hu" id="heroU"></span></div>
+    <div class="sub" id="sub">Waiting for the monitor</div>
+    <button class="go" id="arm" aria-label="Sound alerts"><svg class="i-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 010 7M18.5 5.5a9 9 0 010 13"/></svg><svg class="i-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span class="go-lbl" id="armLbl">Sound</span></button>
+  </div>
+  <div class="gauge" id="gauge">
+    <div class="track">
+      <i class="z za" id="zA"></i><i class="z zc" id="zC"></i><i class="z zf"></i>
+      <div class="me"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="16" r="3.5"/><circle cx="18" cy="16" r="3.5"/><path d="M6 16l4-8h5l3 8M10 8l2 8h-6"/></svg></div>
+      <div class="marker" id="marker"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 11l1.6-4.2A2 2 0 018.5 5.5h7a2 2 0 011.9 1.3L19 11a2 2 0 011 1.7V17a1 1 0 01-1 1h-1.2a1 1 0 01-1-1v-1H7.2v1a1 1 0 01-1 1H5a1 1 0 01-1-1v-4.3A2 2 0 015 11zm2.2-.2h9.6l-1.1-3a.8.8 0 00-.7-.5H9a.8.8 0 00-.7.5zM7 14.2a1.1 1.1 0 100-2.2 1.1 1.1 0 000 2.2zm10 0a1.1 1.1 0 100-2.2 1.1 1.1 0 000 2.2z"/></svg></div>
+    </div>
+    <div class="ticks"><span>you</span><span id="tA" style="left:33.3%">1.5</span><span id="tC" style="left:66.6%">3 m</span><span style="right:0">4.5 m</span></div>
+  </div>
+</div>
+
+<div class="haze top"></div><div class="haze bot"></div>
+
+<div class="tag3d" id="carTag"><i></i><span id="carTagV">--</span><small id="carTagS"></small></div>
+
+<div class="dock">
+  <button class="fab" id="viewBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg><span id="viewLbl">Top view</span></button>
+  <button class="fab" id="shareFab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7"/></svg>Report</button>
+  <div class="ride" id="rideCap">
+    <div><b class="num" id="rideTime">0:00</b><span>riding</span></div>
+    <i></i>
+    <div><b class="num" id="passCount">0</b><span>close passes</span></div>
+  </div>
+</div>
+
+<!-- PASSES -->
+<section class="sheet" id="s-passes">
+  <div class="grab"></div>
+  <div class="h1">Close passes</div>
+  <div class="lead">Every pass under <span id="alertLbl">1.5</span> m is logged with distance, closing speed and a camera clip.</div>
+  <div class="box"><div class="trio">
+    <div><b class="num" id="pTotal">0</b><small>this ride</small></div>
+    <div><b class="num" id="pMin">--</b><small>closest, m</small></div>
+    <div><b class="num" id="pFast">--</b><small>fastest, m/s</small></div>
+  </div></div>
+  <div id="passList"><div class="empty">No close passes yet. Ride safe.</div></div>
+  <button class="btn" id="share">Share ride report</button>
+  <div class="law">Ontario requires drivers to leave at least 1 m when passing a cyclist (HTA s.148(6.1)).</div>
+</section>
+
+<!-- SYSTEM -->
+<section class="sheet" id="s-system">
+  <div class="grab"></div>
+  <div class="h1">System</div>
+  <div class="lead" id="osLine">Mixed-criticality design: the alarm path is isolated from everything else.</div>
+  <div class="box">
+    <h3><span>Processes</span><span id="partLbl"></span></h3>
+    <div class="arch">
+      <div class="proc" id="pSafety"><div class="led"></div><div><b>Safety core</b><small id="pSafetyMeta">sensor, detector, buzzer</small></div><div class="r"><b class="num" id="pSafetyUp">--</b>uptime</div></div>
+      <div class="wall" id="wall">isolation boundary</div>
+      <div class="proc" id="pDash"><div class="led"></div><div><b>Dashboard</b><small id="pDashMeta">this screen</small></div><div class="r"><b class="num" id="pDashRestarts">0</b>restarts</div></div>
+      <div class="proc" id="pDev" style="display:none"><div class="led"></div><div><b>/dev/bike360</b><small id="pDevMeta">resource manager</small></div><div class="r"><b class="num" id="pDevClients">0</b>clients</div></div>
+      <div class="proc" id="pLoad"><div class="led"></div><div><b>Background load</b><small id="pLoadMeta">idle</small></div><div class="r"><b class="num" id="pLoadN">0</b>processes</div></div>
+    </div>
+  </div>
+  <div class="box">
+    <h3><span>Break it on purpose</span></h3>
+    <div class="chaos">
+      <button id="cCrash"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>Crash dashboard</button>
+      <button id="cHang"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>Freeze dashboard</button>
+      <button id="cLoad"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6v6H9zM9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg>CPU storm 15 s</button>
+    </div>
+    <div class="lead" style="margin:10px 2px 0;font-size:12.5px">The status card above stays live while you break things. The buzzer never misses a beat.</div>
+  </div>
+  <div class="box">
+    <h3><span>Safety loop timing</span><span id="jitLbl"></span></h3>
+    <svg class="chart" id="jitChart" viewBox="0 0 300 110" preserveAspectRatio="none"></svg>
+    <div class="kv" style="margin-top:8px">
+      <div><span>Alarm path p50</span><span id="lP50">--</span></div>
+      <div><span>Alarm path max</span><span id="lMax">--</span></div>
+      <div><span>Loop delay now</span><span id="jNow">--</span></div>
+      <div><span>Loop delay worst</span><span id="jMax">--</span></div>
+      <div><span>Storm worst</span><span id="jLoad">--</span></div>
+      <div><span>Armed after boot</span><span id="hBoot">--</span></div>
+    </div>
+  </div>
+  <div class="box" id="traceBox">
+    <h3><span>Proof from the QNX kernel</span><span id="trWhen"></span></h3>
+    <div class="trlead" id="trLead"></div>
+    <div class="lanes" id="lanes"></div>
+    <div class="legend"><span><i style="background:#2f6bff"></i>Safety core</span><span><i style="background:#ff9500"></i>CPU storm</span><span><i style="background:#8b5cf6"></i>Dashboard</span><span><i style="background:#9aa3b5"></i>Kernel, other</span><span><i style="background:#e6ebf6"></i>Idle</span></div>
+    <div class="kv" id="trKv" style="margin-top:10px"></div>
+    <div class="trbtns"><button id="trRec">Record new trace</button><a id="trDl" href="trace.kev" download="bike360-storm.kev">Download .kev</a></div>
+  </div>
+  <div class="box">
+    <h3><span>Sensor</span></h3>
+    <div class="kv">
+      <div><span>Link</span><span id="hLink">--</span></div>
+      <div><span>Frames</span><span id="hFrames">--</span></div>
+      <div><span>Checksum errors</span><span id="hCrc">--</span></div>
+      <div><span>Sensor lost</span><span id="hLost">--</span></div>
+      <div><span>Data age</span><span id="hAge">--</span></div>
+      <div><span>Priority</span><span id="hPrio">--</span></div>
+    </div>
+  </div>
+  <div class="box">
+    <h3><span>Event log</span></h3>
+    <div class="log" id="log"></div>
+  </div>
+</section>
+
+<div class="down-banner" id="down"><div class="spin"></div><div><b>Dashboard process restarting.</b> <span id="downText">The safety core and the buzzer keep running.</span></div></div>
+<div class="toast" id="toast"></div>
+
+<!--SCENE-->
+<script>
+const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const CLIP_HOST = params.get("clips") || `${location.hostname}:8090`;
+const STATE = {
+  CLEAR:{c:"--blue",rgb:"47,107,255",label:"All clear"},
+  CAUTION:{c:"--caution",rgb:"255,149,0",label:"Car approaching"},
+  ALERT:{c:"--alert",rgb:"255,59,48",label:"Close pass"},
+  SENSOR_LOST:{c:"--lost",rgb:"125,132,160",label:"Sensor lost"},
+  WAITING:{c:"--lost",rgb:"125,132,160",label:"Waiting for sensor"},
+  OFFLINE:{c:"--lost",rgb:"125,132,160",label:"Dashboard offline"},
+};
+let s = null, lastMsg = 0, armed = false, audio = null, nextBeep = 0, wake = null;
+let prev = null, downSince = 0, clips = {}, logLines = [], seenPasses = 0, tab = "ride";
+const scene = window.Scene3D ? Scene3D.create($("scene")) : null;
+
+/* ---------- tabs ---------- */
+function sheetTop() { document.documentElement.style.setProperty("--sheet-top", ($("card").getBoundingClientRect().bottom + 12) + "px"); }
+const segBtns = [...document.querySelectorAll(".seg button")];
+segBtns.forEach((b, i) => b.onclick = () => {
+  tab = tab === b.dataset.s && tab !== "ride" ? "ride" : b.dataset.s;
+  const k = segBtns.findIndex(x => x.dataset.s === tab);
+  segBtns.forEach((x, j) => x.classList.toggle("on", j === k));
+  $("ind").style.transform = `translateX(${k * 100}%)`;
+  sheetTop();
+  document.body.classList.toggle("sheet-open", tab !== "ride");
+  document.querySelectorAll(".sheet").forEach(x => x.classList.toggle("on", x.id === "s-" + tab));
+  if (tab === "passes") { seenPasses = passTotal(); badge(); renderPasses(); }
+  if (tab === "system" && s) renderSystem();
+  if (tab === "system") renderTrace();
+});
+window.addEventListener("resize", sheetTop);
+const passTotal = () => s && s.events.length ? Math.max(...s.events.map(e => e.id)) : 0;
+function badge() { if (tab === "passes") seenPasses = passTotal(); const n = passTotal() - seenPasses; $("badge").style.display = n > 0 && tab !== "passes" ? "inline" : "none"; $("badge").textContent = n; }
+function toast(t) { const el = $("toast"); el.textContent = t; el.classList.add("on"); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("on"), 2600); }
+function log(text, cls = "") {
+  const now = new Date();
+  logLines.unshift(`<div class="${cls}"><em>${now.toLocaleTimeString([], {hour12:false})}</em>${text}</div>`);
+  logLines = logLines.slice(0, 60); $("log").innerHTML = logLines.join("");
+}
+$("viewBtn").onclick = () => { if (!scene) return; const v = scene.toggleView(); $("viewLbl").textContent = v === "top" ? "3D view" : "Top view"; };
+
+/* ---------- render ---------- */
+function effState() { return !s || Date.now() - lastMsg > 1500 ? "OFFLINE" : s.state; }
+function setColor(st) {
+  const k = STATE[st] || STATE.OFFLINE;
+  document.documentElement.style.setProperty("--s", `var(${k.c})`);
+  document.documentElement.style.setProperty("--s-rgb", k.rgb);
+}
+const unit = (v, u) => `${v}<small>${u}</small>`;
+const HERO = {
+  CLEAR:       {eb:"All clear",       word:"Road clear",   sub:() => "Nothing within 4.5 m behind you"},
+  CAUTION:     {eb:"Car approaching"},
+  ALERT:       {eb:"Close pass"},
+  SENSOR_LOST: {eb:"Sensor lost",     word:"No signal",    sub:() => "Coverage unknown, so not shown as clear"},
+  WAITING:     {eb:"Starting",        word:"Waiting",      sub:() => "Safety core running, sensor not heard yet"},
+  OFFLINE:     {eb:"Offline",         word:"Reconnecting", sub:() => "The buzzer on the bike still works"},
+};
+const GAUGE_MAX = 4.5;
+let heroShown = null, lastPassTotal = null, rideStart = Date.now();
+function render() {
+  const st = effState();
+  setColor(st);
+  const card = $("card");
+  card.dataset.st = st;
+  card.classList.toggle("alert", st === "ALERT");
+  $("vig").classList.toggle("on", st === "ALERT");
+  const h = HERO[st];
+  $("eyebrow").textContent = h.eb;
+  const r = s && s.range_m, cl = s ? s.closing_mps : 0;
+  const hasCar = (st === "CAUTION" || st === "ALERT") && r != null;
+  const moving = hasCar && cl > .3;
+  if (!hasCar) {
+    heroShown = null;
+    $("heroV").textContent = h.word; $("heroV").className = "num word"; $("heroU").textContent = "";
+    $("sub").textContent = h.sub();
+  } else {
+    $("heroV").className = "num"; $("heroU").textContent = "m behind";
+    $("sub").textContent = st === "ALERT"
+      ? (moving ? `Closing at ${(cl*3.6).toFixed(0)} km/h. Hold your line.` : "Inside the passing distance. Hold your line.")
+      : moving ? `${(cl*3.6).toFixed(0)} km/h faster, reaches you in ${Math.max(0, r / cl).toFixed(1)} s` : "Keeping pace behind you";
+  }
+  if (s) {
+    const a = s.alert_m / GAUGE_MAX * 100, c = (s.caution_m - s.alert_m) / GAUGE_MAX * 100;
+    $("zA").style.flex = `0 0 calc(${a}% - 2px)`; $("zC").style.flex = `0 0 calc(${c}% - 2px)`;
+    $("tA").style.left = `${a}%`; $("tA").textContent = +s.alert_m.toFixed(1);
+    $("tC").style.left = `${a + c}%`; $("tC").textContent = `${+s.caution_m.toFixed(1)} m`;
+  }
+  const total = passTotal();
+  if (lastPassTotal != null && total > lastPassTotal) { const cap = $("rideCap"); cap.classList.remove("bump"); void cap.offsetWidth; cap.classList.add("bump"); }
+  lastPassTotal = total;
+  $("passCount").textContent = total;
+  const ok = st !== "OFFLINE" && s.link;
+  $("linkDot").className = ok ? "ok" : "bad";
+  $("linkText").textContent = st === "OFFLINE" ? "OFFLINE" : s.link ? "BIKE 360" : "NO SENSOR";
+  if (scene) scene.set({ state: st, range: hasCar || st === "CLEAR" ? r : null, alert_m: s ? s.alert_m : 1.5, caution_m: s ? s.caution_m : 3, closing: cl });
+  if (!s) return;
+  renderPasses(); renderSystem(); badge();
+}
+
+/* 60 fps layer: tweened hero number, gauge marker, and the tag that follows the 3D car */
+function tagLoop() {
+  const st = effState(), r = s && s.range_m;
+  const hasCar = (st === "CAUTION" || st === "ALERT") && r != null;
+  if (hasCar) {
+    heroShown = heroShown == null ? r : heroShown + (r - heroShown) * 0.18;
+    $("heroV").textContent = heroShown.toFixed(1);
+  }
+  const mk = $("marker");
+  const showMk = s && (st === "CLEAR" || hasCar) && r != null && r < GAUGE_MAX;
+  mk.classList.toggle("on", !!showMk);
+  if (showMk) {
+    const x = Math.max(0, Math.min(1, (heroShown ?? r) / GAUGE_MAX)) * $("gauge").querySelector(".track").clientWidth;
+    mk.style.transform = `translateX(${x}px)`;
+  }
+  const el = $("carTag"), p = scene && scene.labels.car;
+  if (p && p.visible && hasCar) {
+    el.style.opacity = 1;
+    el.style.transform = `translate(${p.x}px,${p.y - 10}px) translate(-50%,-100%)`;
+    el.className = "tag3d" + (st === "ALERT" ? " alert" : "");
+    $("carTagV").textContent = `${(heroShown ?? r).toFixed(1)} m`;
+    $("carTagS").textContent = s.closing_mps > .3 ? `+${(s.closing_mps*3.6).toFixed(0)} km/h` : "";
+  } else el.style.opacity = 0;
+  requestAnimationFrame(tagLoop);
+}
+requestAnimationFrame(tagLoop);
+setInterval(() => { const t = Math.floor((Date.now() - rideStart) / 1000); $("rideTime").textContent = t >= 3600 ? `${Math.floor(t/3600)}:${String(Math.floor(t/60)%60).padStart(2,"0")}:${String(t%60).padStart(2,"0")}` : `${Math.floor(t/60)}:${String(t%60).padStart(2,"0")}`; }, 1000);
+
+/* drag a sheet down to close it */
+document.querySelectorAll(".sheet").forEach(sh => {
+  let y0 = null, dy = 0;
+  sh.addEventListener("touchstart", e => { if (sh.scrollTop <= 0) { y0 = e.touches[0].clientY; dy = 0; sh.style.transition = "none"; } }, {passive: true});
+  sh.addEventListener("touchmove", e => { if (y0 == null) return; dy = Math.max(0, e.touches[0].clientY - y0); if (dy > 0) sh.style.transform = `translateY(${dy}px)`; }, {passive: true});
+  sh.addEventListener("touchend", () => {
+    if (y0 == null) return;
+    sh.style.transition = ""; sh.style.transform = "";
+    if (dy > 110) segBtns.find(b => b.dataset.s === "ride").click();
+    y0 = null;
+  });
+});
+
+function fmtUp(sec) { if (sec < 60) return `${sec.toFixed(0)} s`; const m = Math.floor(sec / 60); return m < 60 ? `${m}m ${Math.floor(sec % 60)}s` : `${Math.floor(m/60)}h ${m%60}m`; }
+function ago(sec) { return sec < 60 ? `${sec.toFixed(0)} s ago` : sec < 3600 ? `${Math.floor(sec/60)} min ago` : `${Math.floor(sec/3600)} h ago`; }
+
+function renderPasses() {
+  if (!s) return;
+  $("alertLbl").textContent = s.alert_m.toFixed(1);
+  const ev = s.events;
+  $("pTotal").textContent = passTotal();
+  $("pMin").textContent = ev.length ? Math.min(...ev.map(e => e.min_m)).toFixed(2) : "--";
+  const fast = ev.length ? Math.max(...ev.map(e => e.peak_mps)) : 0;
+  $("pFast").textContent = fast > .3 ? fast.toFixed(1) : "--";
+  if (tab !== "passes") return;
+  $("passList").innerHTML = ev.length ? ev.map(e => {
+    const clip = clips[e.id];
+    const pct = Math.max(4, Math.min(100, (1 - e.min_m / s.alert_m) * 100));
+    const tag = e.status === "active" ? '<span class="pill red">now</span>' : e.status === "interrupted" ? '<span class="pill purple">sensor lost</span>' : clip ? '<span class="pill blue">clip saved</span>' : '<span class="pill">logged</span>';
+    return `<div class="pass ${e.status === "active" ? "active" : ""}">
+      <a class="thumb" ${clip ? `href="${clip.video}" target="_blank" style="background-image:url('${clip.thumb}')"` : ""}>${clip ? '<span class="play"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M3 1.5v9l7.5-4.5z" fill="#2f6bff"/></svg></span>' : "no clip"}<span class="d">#${e.id}</span></a>
+      <div><div class="t"><b class="num">${e.min_m.toFixed(2)} m</b>${tag}</div>
+      <div class="m">${e.peak_mps > .3 ? `${e.peak_mps.toFixed(1)} m/s closing · ` : ""}${(e.duration_ms/1000).toFixed(1)} s · ${ago(e.ago_s)}</div>
+      <div class="bar"><i style="width:${pct}%"></i></div></div></div>`;
+  }).join("") : '<div class="empty">No close passes yet. Ride safe.</div>';
+}
+
+function renderSystem() {
+  const sf = s.safety, sp = s.super, L = s.latency;
+  $("osLine").textContent = `Running on ${sp.os}. The alarm path is isolated from everything else.`;
+  const iso = sp.safety_cpu >= 0;
+  $("partLbl").textContent = iso ? "core isolation" : sp.partitions.startsWith("aps") ? "adaptive partitions" : "priority isolation";
+  $("wall").textContent = iso ? `CPU ${sp.safety_cpu} reserved${sp.dash_budget_pct ? ` · dashboard capped at ${sp.dash_budget_pct}%` : ""}` : "isolation boundary";
+  $("pSafety").className = "proc" + (sf.alive ? "" : " down");
+  $("pSafetyUp").textContent = fmtUp(sf.uptime_s);
+  $("pSafetyMeta").textContent = `pid ${sf.pid} · ${sf.sched_fifo ? `real-time prio ${sf.priority}` : "normal priority"}${iso ? ` · own CPU ${sp.safety_cpu}` : ""} · heartbeat ${sf.heartbeat_age_ms.toFixed(0)} ms`;
+  $("pDash").className = "proc";
+  $("pDashRestarts").textContent = sp.dash_restarts;
+  $("pDashMeta").textContent = `pid ${s.dash.pid} · up ${fmtUp(s.dash.uptime_s)}${sp.dash_hang_kills ? ` · ${sp.dash_hang_kills} freeze kill${sp.dash_hang_kills > 1 ? "s" : ""}` : ""}`;
+  $("pDev").style.display = sp.dev_pid > 0 ? "" : "none";
+  if (sp.dev_pid > 0) {
+    $("pDevClients").textContent = sp.dev_clients;
+    $("pDevMeta").textContent = `resource manager · pid ${sp.dev_pid} · ${sp.dev_reads.toLocaleString()} reads over message passing`;
+  }
+  $("pLoad").className = "proc" + (sp.hog_procs ? " busy" : "");
+  $("pLoadN").textContent = sp.hog_procs;
+  $("pLoadMeta").textContent = sp.hog_procs ? `burning every CPU core, ${sp.hog_left_s.toFixed(0)} s left` : "idle";
+  ["cCrash","cHang"].forEach(id => $(id).disabled = false);
+  $("cLoad").disabled = sp.hog_procs > 0;
+  $("lP50").textContent = L.p50_us != null ? `${L.p50_us.toFixed(0)} µs` : "--";
+  $("lMax").textContent = L.max_us != null ? `${L.max_us.toFixed(0)} µs` : "--";
+  $("jNow").textContent = `${sf.loop_late_last_ms.toFixed(2)} ms`;
+  $("jMax").textContent = `${sf.loop_late_max_ms.toFixed(2)} ms`;
+  $("jLoad").textContent = sf.loop_late_max_load_ms > 0 ? `${sf.loop_late_max_load_ms.toFixed(2)} ms` : "no storm yet";
+  $("hBoot").textContent = sp.os.startsWith("QNX") && sf.armed_since_boot_s != null ? `${sf.armed_since_boot_s.toFixed(2)} s` : "--";
+  $("hLink").textContent = s.link ? "up" : "down";
+  $("hFrames").textContent = sf.frames.toLocaleString();
+  $("hCrc").textContent = sf.crc_errors;
+  $("hLost").textContent = `${s.lost_count}×`;
+  $("hAge").textContent = s.age_ms == null ? "--" : `${s.age_ms} ms`;
+  $("hPrio").textContent = sf.sched_fifo ? `FIFO ${sf.priority}` : "default";
+  $("trDl").style.display = sp.trace_state === 2 ? "" : "none";
+  if (sp.trace_state !== renderSystem._ts) { if (renderSystem._ts === 1 && sp.trace_state === 2) toast("Kernel trace saved. Download it below."); renderSystem._ts = sp.trace_state; }
+}
+const jitter = [];
+function pushJitter() { if (!s) return; jitter.push([s.safety.loop_late_last_ms, s.super.hog_procs > 0]); if (jitter.length > 150) jitter.shift(); drawJitter(); }
+function drawJitter() {
+  if (tab !== "system") return;
+  const W = 300, H = 110, maxv = Math.max(2, ...jitter.map(j => j[0])) * 1.15;
+  let bars = "";
+  jitter.forEach(([v, load], i) => {
+    const x = W - (jitter.length - i) * (W / 150), h = Math.max(1, v / maxv * (H - 18));
+    bars += `<rect x="${x.toFixed(1)}" y="${(H - h).toFixed(1)}" width="${(W/150 - .6).toFixed(2)}" height="${h.toFixed(1)}" rx=".6" fill="${load ? "#ff9500" : "#2f6bff"}" opacity=".9"/>`;
+  });
+  $("jitChart").innerHTML = `<text x="0" y="11" fill="#a4adc0" font-size="10">${maxv.toFixed(1)} ms</text><line x1="0" x2="${W}" y1="${H-.5}" y2="${H-.5}" stroke="rgba(27,34,48,.1)"/>${bars}`;
+  const loaded = jitter.filter(j => j[1]).map(j => j[0]);
+  $("jitLbl").textContent = loaded.length ? `under load max ${Math.max(...loaded).toFixed(2)} ms` : "orange = under load";
+}
+
+/* ---------- kernel trace card ---------- */
+const TRACE = /*TRACE*/null;
+const ROLE_COLOR = {safety:"#2f6bff", load:"#ff9500", dash:"#8b5cf6", kernel:"#9aa3b5", other:"#b8c0d0", idle:null};
+function renderTrace() {
+  if (!TRACE) { $("traceBox").style.display = "none"; return; }
+  const T = TRACE, W = 300, res = s && s.super.safety_cpu >= 0 ? s.super.safety_cpu : T.cpus - 1;
+  $("trWhen").textContent = `QNX 8.0 · ${T.cpus} CPUs`;
+  $("trLead").textContent = `tracelogger, ${T.trace_s.toFixed(1)} s during a CPU storm. ${T.window_ms} ms shown, one lane per CPU.`;
+  let html = "";
+  for (let c = 0; c < T.cpus; c++) {
+    let r = "";
+    for (const [cpu, a, b, role] of T.segments) {
+      if (cpu !== c || !ROLE_COLOR[role]) continue;
+      const x = a / T.window_ms * W, w = Math.max(role === "safety" ? 1.6 : .4, (b - a) / T.window_ms * W);
+      r += `<rect x="${x.toFixed(2)}" y="${role === "safety" ? 2 : 4}" width="${w.toFixed(2)}" height="${role === "safety" ? 18 : 14}" rx="${role === "safety" ? .8 : 2}" fill="${ROLE_COLOR[role]}"/>`;
+    }
+    html += `<div class="lane ${c === res ? "res" : ""}"><span><b>CPU ${c}</b>${c === res ? "<br>reserved" : ""}</span><svg viewBox="0 0 ${W} 22" preserveAspectRatio="none">${r}</svg></div>`;
+  }
+  $("lanes").innerHTML = html;
+  const sh = T.share_pct[String(res)] || {}, others = Object.entries(T.share_pct).filter(([c]) => +c !== res).map(([, v]) => v.load || 0);
+  const W8 = T.safety_wait_us;
+  $("trKv").innerHTML = [
+    ["Storm on CPU " + res, `${(sh.load || 0).toFixed(1)}%`],
+    ["Storm on CPUs 0-" + (res - 1), `${Math.min(...others).toFixed(0)}-${Math.max(...others).toFixed(0)}%`],
+    ["Safety wake-ups", T.safety_wakeups.toLocaleString()],
+    ["Ready to running p50", `${W8.p50} µs`],
+    ["Ready to running p99", `${W8.p99} µs`],
+    ["Ready to running max", `${W8.max} µs`],
+  ].map(([k, v]) => `<div><span>${k}</span><span>${v}</span></div>`).join("");
+}
+$("trRec").onclick = async () => {
+  try { await fetch("chaos/trace", {method: "POST"}); toast("Recording a 3 s kernel trace during a CPU storm"); log("You pressed: record kernel trace", "warn"); }
+  catch (e) { toast("Dashboard did not answer"); }
+};
+
+/* ---------- event log ---------- */
+function diff(a, b) {
+  if (!a) { log(`Connected. Safety core pid ${b.safety.pid}, dashboard pid ${b.dash.pid}.`, "good"); return; }
+  if (a.state !== b.state) log(`State ${a.state} → ${b.state}`, b.state === "ALERT" ? "bad" : b.state === "SENSOR_LOST" ? "warn" : "");
+  if (b.super.dash_restarts > a.super.dash_restarts) log(`Dashboard restarted: pid ${a.dash.pid} → ${b.dash.pid}`, "warn");
+  if (b.safety.pid !== a.safety.pid) log(`Safety core restarted: pid ${a.safety.pid} → ${b.safety.pid}`, "bad");
+  if (b.super.hog_procs && !a.super.hog_procs) log(`CPU storm: ${b.super.hog_procs} processes burning every core`, "warn");
+  if (!b.super.hog_procs && a.super.hog_procs) log(`CPU storm over. Worst safety loop delay ${b.safety.loop_late_max_ms.toFixed(2)} ms`, "good");
+  if (b.link !== a.link) log(b.link ? "Sensor link up" : "Sensor link down", b.link ? "good" : "bad");
+  const newest = b.events[0];
+  if (newest && newest.status !== "active" && (!a.events[0] || a.events[0].id !== newest.id || a.events[0].status === "active"))
+    log(`Close pass #${newest.id}: ${newest.min_m.toFixed(2)} m${newest.peak_mps > .3 ? `, ${newest.peak_mps.toFixed(1)} m/s` : ""}`, "bad");
+}
+
+/* ---------- sound ---------- */
+function beep(f, d, when = 0, type = "square", vol = .22) {
+  if (!audio) return;
+  const t = audio.currentTime + when, o = audio.createOscillator(), g = audio.createGain();
+  o.type = type; o.frequency.value = f;
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+  o.connect(g).connect(audio.destination); o.start(t); o.stop(t + d + .02);
+}
+setInterval(() => {
+  if (!armed) return;
+  const st = effState(), now = performance.now();
+  if (now < nextBeep) return;
+  if (st === "ALERT") { const r = s.range_m ?? s.alert_m; beep(1480, .07); nextBeep = now + Math.max(85, r / s.alert_m * 320); }
+  else if (st === "CAUTION") { beep(880, .05, 0, "sine", .18); nextBeep = now + Math.max(300, (s.range_m ?? 3) * 400); }
+  else if (st === "SENSOR_LOST" || st === "OFFLINE") { beep(440, .16, 0, "triangle"); beep(330, .22, .2, "triangle"); nextBeep = now + 3000; }
+}, 25);
+$("arm").onclick = async () => {
+  audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+  await audio.resume();
+  armed = !armed;
+  if (armed) { beep(660, .07, 0, "sine"); beep(990, .09, .09, "sine"); }
+  $("arm").classList.toggle("on", armed);
+  $("armLbl").textContent = armed ? "Sound on" : "Sound";
+  toast(armed ? "Sound alerts on. Screen stays awake." : "Sound alerts muted");
+  try { if (armed && "wakeLock" in navigator) wake = await navigator.wakeLock.request("screen"); else if (wake) { await wake.release(); wake = null; } } catch (e) {}
+};
+
+/* ---------- chaos ---------- */
+async function chaos(path, label) {
+  try { await fetch(path, {method: "POST"}); log(`You pressed: ${label}`, "warn"); }
+  catch (e) { log(`${label}: dashboard did not answer`, "bad"); }
+}
+$("cCrash").onclick = () => chaos("chaos/crash", "crash dashboard");
+$("cHang").onclick = () => chaos("chaos/hang", "freeze dashboard");
+$("cLoad").onclick = () => chaos("chaos/load?s=15", "CPU storm 15 s");
+
+/* ---------- report ---------- */
+async function share() {
+  if (!s) return;
+  const ev = s.events.filter(e => e.status !== "active");
+  const lines = [`Bike360 ride report, ${new Date().toLocaleString()}`,
+    `${passTotal()} close pass${passTotal() === 1 ? "" : "es"} under ${s.alert_m.toFixed(1)} m.`, "",
+    ...ev.map(e => `#${e.id}  ${e.min_m.toFixed(2)} m${e.peak_mps > .3 ? `, closing ${e.peak_mps.toFixed(1)} m/s` : ""}, ${(e.duration_ms/1000).toFixed(1)} s, ${ago(e.ago_s)}${clips[e.id] ? `, clip ${clips[e.id].video}` : ""}`),
+    "", "Ontario law requires drivers to leave at least 1 m when passing a cyclist (HTA s.148(6.1))."];
+  const text = lines.join("\n");
+  try { if (navigator.share) await navigator.share({title: "Bike360 ride report", text}); else { await navigator.clipboard.writeText(text); toast("Report copied"); } }
+  catch (e) {}
+}
+$("share").onclick = share; $("shareFab").onclick = share;
+
+/* ---------- clips from the camera recorder ---------- */
+async function pollClips() {
+  try {
+    const r = await fetch(`http://${CLIP_HOST}/clips.json`, {cache: "no-store"});
+    const list = await r.json();
+    clips = {};
+    for (const c of list) clips[c.id] = {video: `http://${CLIP_HOST}/${c.video}`, thumb: `http://${CLIP_HOST}/${c.thumb}`};
+  } catch (e) {}
+}
+setInterval(pollClips, 3000); pollClips();
+
+/* ---------- live connection, survives dashboard restarts ---------- */
+function connect() {
+  const es = new EventSource("events");
+  es.onmessage = m => {
+    const next = JSON.parse(m.data);
+    const mock = parseFloat(params.get("mock"));   // screenshot helper: ?mock=0.9 pins a car at 0.9 m
+    if (mock > 0) { next.range_m = mock; next.closing_mps = 4.2; next.state = mock < next.alert_m ? "ALERT" : mock < next.caution_m ? "CAUTION" : "CLEAR"; }
+    if (downSince) {
+      const ms = Date.now() - downSince;
+      const sameCore = prev && prev.safety.pid === next.safety.pid;
+      toast(`Dashboard back in ${(ms/1000).toFixed(1)} s. ${sameCore ? `Safety core never stopped (up ${fmtUp(next.safety.uptime_s)}).` : ""}`);
+      log(`Dashboard reconnected after ${(ms/1000).toFixed(1)} s${sameCore ? ", safety core uninterrupted" : ""}`, "good");
+      downSince = 0; $("down").classList.remove("on");
+    }
+    diff(prev, next); prev = next; s = next; lastMsg = Date.now(); render(); pushJitter();
+  };
+  es.onerror = () => {
+    if (!downSince && s) { downSince = Date.now(); $("down").classList.add("on"); log("Lost the dashboard process", "bad"); }
+    render();
+  };
+}
+setInterval(() => {
+  if (downSince) $("downText").textContent = `Down ${((Date.now() - downSince)/1000).toFixed(1)} s. The safety core and the buzzer keep running.`;
+  render();
+}, 250);
+connect();
+sheetTop();
+if (params.get("tab")) segBtns.find(b => b.dataset.s === params.get("tab"))?.click();
+</script>
+</body>
+</html>

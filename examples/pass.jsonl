@@ -1,0 +1,6 @@
+{"type":"scan","t_ms":0,"received_ms":5,"tilt_deg":0,"points":[]}
+{"type":"scan","t_ms":100,"received_ms":105,"tilt_deg":2,"points":[{"angle_deg":80,"range_m":1.2},{"angle_deg":90,"range_m":1.1},{"angle_deg":100,"range_m":1.2}]}
+{"type":"scan","t_ms":200,"received_ms":205,"tilt_deg":3,"points":[{"angle_deg":80,"range_m":1.0},{"angle_deg":90,"range_m":0.9},{"angle_deg":100,"range_m":1.0}]}
+{"type":"tick","received_ms":500}
+{"type":"scan","t_ms":600,"received_ms":605,"tilt_deg":0,"points":[]}
+{"type":"scan","t_ms":700,"received_ms":705,"tilt_deg":25,"points":[]}

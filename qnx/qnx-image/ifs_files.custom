@@ -1,0 +1,4 @@
+# local/snippets/ifs_files.custom
+# Bike360 lives in the boot image so the safety core starts before filesystems and networking
+[uid=0 gid=0 perms=755] bike360=@REPO@/qnx/build/qnx/bike360
+[uid=0 gid=0 perms=644] bike360.html=@REPO@/web/index.html

@@ -1,0 +1,483 @@
+{
+  "created_utc": "2026-11-03T15:47:04.178600+00:00",
+  "config": {
+    "distance_m": 1.5,
+    "sector_start": 45,
+    "sector_end": 135,
+    "min_points": 3,
+    "confirm_frames": 2,
+    "max_age_ms": 150,
+    "max_gap_ms": 250,
+    "max_tilt_deg": 15,
+    "cluster_gap_m": 0.65,
+    "cluster_angle_gap_deg": 12,
+    "tracking_range_m": 12,
+    "association_margin_m": 0.75,
+    "max_track_speed_mps": 12,
+    "max_missed_frames": 2,
+    "min_confidence": 1
+  },
+  "fixture_cases": [
+    {
+      "scene": "close_pass",
+      "fault": "none",
+      "observations_sha256": "4cc83da5df15f8fb0101210d917d24452b9a56752314f893dc86ddea5c618b80",
+      "summary": {
+        "observations": 121,
+        "scans": 121,
+        "candidates": 1,
+        "incomplete": 0,
+        "tracks": 3,
+        "max_concurrent_candidates": 1,
+        "p99_observation_age_ms": 5.0,
+        "synthetic": true
+      }
+    },
+    {
+      "scene": "close_pass",
+      "fault": "disconnect",
+      "observations_sha256": "d455725bc69843997ff1269fa25c11520d7c6cdc06c385011f00aa337e79fe6b",
+      "summary": {
+        "observations": 121,
+        "scans": 110,
+        "candidates": 1,
+        "incomplete": 1,
+        "tracks": 3,
+        "max_concurrent_candidates": 1,
+        "p99_observation_age_ms": 5.0,
+        "synthetic": true
+      }
+    },
+    {
+      "scene": "close_pass",
+      "fault": "delay",
+      "observations_sha256": "3814b5475ea6ac85138c1b34a9673a1e52b856cb4112594f3c03987b440f7698",
+      "summary": {
+        "observations": 121,
+        "scans": 121,
+        "candidates": 1,
+        "incomplete": 1,
+        "tracks": 3,
+        "max_concurrent_candidates": 1,
+        "p99_observation_age_ms": 305.0,
+        "synthetic": true
+      }
+    },
+    {
+      "scene": "close_pass",
+      "fault": "tilt",
+      "observations_sha256": "010aa69f01eaf65a67f4b65217832777fe336d2acfd1dbefd3ba38895f807d74",
+      "summary": {
+        "observations": 121,
+        "scans": 121,
+        "candidates": 1,
+        "incomplete": 1,
+        "tracks": 3,
+        "max_concurrent_candidates": 1,
+        "p99_observation_age_ms": 5.0,
+        "synthetic": true
+      }
+    },
+    {
+      "scene": "close_pass",
+      "fault": "invalid_returns",
+      "observations_sha256": "e1d23c17c7c9b5b4328ff05b9a442f92781328c65eb1f0a9ee21db52c17550cd",
+      "summary": {
+        "observations": 121,
+        "scans": 121,
+        "candidates": 1,
+        "incomplete": 1,
+        "tracks": 3,
+        "max_concurrent_candidates": 1,
+        "p99_observation_age_ms": 5.0,
+        "synthetic": true
+      }
+    },
+    {
+      "scene": "wide_pass",
+      "fault": "none",
+      "observations_sha256": "463ba9577502822794f56583ee09b78cd3bd1d3f36c15d3110c9c331e7bad998",
+      "summary": {
+        "observations": 121,
+        "scans": 121,
+        "candidates": 0,
+        "incomplete": 0,
+        "tracks": 6,
+        "max_concurrent_candidates": 0,
+        "p99_observation_age_ms": 5.0,
+        "synthetic": true
+      }
+    },
+    {
+      "scene": "wide_pass",
+      "fault": "disconnect",
+      "observations_sha256": "21034a2a2d755a045af560bac71aba55e30e39276b9e882ade3b106be9095b90",
+      "summary": {
+        "observations": 121,
+        "scans": 110,
+        "candidates": 0,
+        "incomplete": 0,
+        "tracks": 5,
+        "max_concurrent_candidates": 0,
+        "p99_observation_age_ms": 5.0,
+        "synthetic": true
+      }
+    },
+    {
+      "scene": "wide_pass",
+      "fault": "delay",
+      "observations_sha256": "2603f9544fa7c3caa8819a2f8c0eef1bee1de226e3eee2ed79b442f5b1e11087",
+      "summary": {
+        "observations": 121,
+        "scans": 121,
+        "candidates": 0,
+        "incomplete": 0,
+        "tracks": 5,
+        "max_concurrent_candidates": 0,
+        "p99_observation_age_ms": 305.0,
+        "synthetic": true
+      }
+    },
+    {
+      "scene": "wide_pass",
+      "fault": "tilt",
+      "observations_sha256": "5192108973d3118e5b11275026b471e6133a75b44ab5017b09b3d46b8b5ac470",
+      "summary": {
+        "observations": 121,
+        "scans": 121,
+        "candidates": 0,
+        "incomplete": 0,
+        "tracks": 5,
+        "max_concurrent_candidates": 0,
+        "p99_observation_age_ms": 5.0,
+        "synthetic": true
+      }
+    },
+    {
+      "scene": "wide_pass",
+      "fault": "invalid_returns",
+      "observations_sha256": "da649400c0be3d505b09dee276d935c868a2d0a17f0bdbf45f5da85fa92d2e73",
+      "summary": {
+        "observations": 121,
+        "scans": 121,
+        "candidates": 0,
+        "incomplete": 0,
+        "tracks": 5,
+        "max_concurrent_candidates": 0,
+        "p99_observation_age_ms": 5.0,
+        "synthetic": true
+      }
+    },
+    {
+      "scene": "wall",
+      "fault": "none",
+      "observations_sha256": "7b134cac4264ae7c459237ed1947ba4627055078b5851dce3828c4234d3748ef",
+      "summary": {
+        "observations": 121,
+        "scans": 121,
+        "candidates": 1,
+        "incomplete": 1,
+        "tracks": 3,
+        "max_concurrent_candidates": 1,
+        "p99_observation_age_ms": 5.0,
+        "synthetic": true
+      }
+    },
+    {
+      "scene": "wall",
+      "fault": "disconnect",
+      "observations_sha256": "23ba60b8640e11265bcc286d0bf83686595a7b4ef2e4a1de545b737ed320311c",
+      "summary": {
+        "observations": 121,
+        "scans": 110,
+        "candidates": 2,
+        "incomplete": 2,
+        "tracks": 6,
+        "max_concurrent_candidates": 1,
+        "p99_observation_age_ms": 5.0,
+        "synthetic": true
+      }
+    },
+    {
+      "scene": "wall",
+      "fault": "delay",
+      "observations_sha256": "a0dbe1853ba0a507ec824f58b091b13f813e1cf5f9b76bb916184c679301c5f9",
+      "summary": {
+        "observations": 121,
+        "scans": 121,
+        "candidates": 2,
+        "incomplete": 2,
+        "tracks": 6,
+        "max_concurrent_candidates": 1,
+        "p99_observation_age_ms": 305.0,
+        "synthetic": true
+      }
+    },
+    {
+      "scene": "wall",
+      "fault": "tilt",
+      "observations_sha256": "cba99f05eaa5212347205d5da59d9790f6cbf4a541ecf7f66d60147bba3316f1",
+      "summary": {
+        "observations": 121,
+        "scans": 121,
+        "candidates": 2,
+        "incomplete": 2,
+        "tracks": 6,
+        "max_concurrent_candidates": 1,
+        "p99_observation_age_ms": 5.0,
+        "synthetic": true
+      }
+    },
+    {
+      "scene": "wall",
+      "fault": "invalid_returns",
+      "observations_sha256": "1931da0d30e52067f36ed614d1b8ecda678faa0e9d6ef5acdd1bec1729fc4b2d",
+      "summary": {
+        "observations": 121,
+        "scans": 121,
+        "candidates": 2,
+        "incomplete": 2,
+        "tracks": 6,
+        "max_concurrent_candidates": 1,
+        "p99_observation_age_ms": 5.0,
+        "synthetic": true
+      }
+    },
+    {
+      "scene": "two_passes",
+      "fault": "none",
+      "observations_sha256": "8f52a5e213299e445740bde192cfe91ccfd294e1d7f4acb55ca8070292c1fd34",
+      "summary": {
+        "observations": 121,
+        "scans": 121,
+        "candidates": 2,
+        "incomplete": 0,
+        "tracks": 7,
+        "max_concurrent_candidates": 1,
+        "p99_observation_age_ms": 5.0,
+        "synthetic": true
+      }
+    },
+    {
+      "scene": "two_passes",
+      "fault": "disconnect",
+      "observations_sha256": "bce52347163e530fb02dc116697310edcba79acb02c9730255687e7eaf89caf5",
+      "summary": {
+        "observations": 121,
+        "scans": 110,
+        "candidates": 2,
+        "incomplete": 0,
+        "tracks": 8,
+        "max_concurrent_candidates": 1,
+        "p99_observation_age_ms": 5.0,
+        "synthetic": true
+      }
+    },
+    {
+      "scene": "two_passes",
+      "fault": "delay",
+      "observations_sha256": "a1c66752c47f74ee3f17f09af99c2b68ebee54fb8fda68c2ba08c1839ea70ee2",
+      "summary": {
+        "observations": 121,
+        "scans": 121,
+        "candidates": 2,
+        "incomplete": 0,
+        "tracks": 8,
+        "max_concurrent_candidates": 1,
+        "p99_observation_age_ms": 305.0,
+        "synthetic": true
+      }
+    },
+    {
+      "scene": "two_passes",
+      "fault": "tilt",
+      "observations_sha256": "2f6a684220fa88a12690e6dc2b2a36bb7f5039c0d153159c5f05ab07f659cf3c",
+      "summary": {
+        "observations": 121,
+        "scans": 121,
+        "candidates": 2,
+        "incomplete": 0,
+        "tracks": 8,
+        "max_concurrent_candidates": 1,
+        "p99_observation_age_ms": 5.0,
+        "synthetic": true
+      }
+    },
+    {
+      "scene": "two_passes",
+      "fault": "invalid_returns",
+      "observations_sha256": "6b4f2af2b968e89c324bff0e3b3654106a02dc8268c22f0f1fe2504fdd20b342",
+      "summary": {
+        "observations": 121,
+        "scans": 121,
+        "candidates": 2,
+        "incomplete": 0,
+        "tracks": 8,
+        "max_concurrent_candidates": 1,
+        "p99_observation_age_ms": 5.0,
+        "synthetic": true
+      }
+    },
+    {
+      "scene": "sparse_returns",
+      "fault": "none",
+      "observations_sha256": "8b34af3d02f5818f3d45cab6cd465c678405cd5fbe7047de723e40229e9d48f7",
+      "summary": {
+        "observations": 121,
+        "scans": 121,
+        "candidates": 0,
+        "incomplete": 0,
+        "tracks": 3,
+        "max_concurrent_candidates": 0,
+        "p99_observation_age_ms": 5.0,
+        "synthetic": true
+      }
+    },
+    {
+      "scene": "sparse_returns",
+      "fault": "disconnect",
+      "observations_sha256": "9f8a2ae2b5689af166bd886e8246ee97d4ba42a9ebb9334dadcd592c771f6388",
+      "summary": {
+        "observations": 121,
+        "scans": 110,
+        "candidates": 0,
+        "incomplete": 0,
+        "tracks": 2,
+        "max_concurrent_candidates": 0,
+        "p99_observation_age_ms": 5.0,
+        "synthetic": true
+      }
+    },
+    {
+      "scene": "sparse_returns",
+      "fault": "delay",
+      "observations_sha256": "cb17c9049ce5ee9fd97185bca26ff47d50f2604c0a2b7a497029b23b906e4d9f",
+      "summary": {
+        "observations": 121,
+        "scans": 121,
+        "candidates": 0,
+        "incomplete": 0,
+        "tracks": 2,
+        "max_concurrent_candidates": 0,
+        "p99_observation_age_ms": 305.0,
+        "synthetic": true
+      }
+    },
+    {
+      "scene": "sparse_returns",
+      "fault": "tilt",
+      "observations_sha256": "efb474a79347bc748d8734bb7d9ba3060132751b7f17297db70980aa738b1cc5",
+      "summary": {
+        "observations": 121,
+        "scans": 121,
+        "candidates": 0,
+        "incomplete": 0,
+        "tracks": 2,
+        "max_concurrent_candidates": 0,
+        "p99_observation_age_ms": 5.0,
+        "synthetic": true
+      }
+    },
+    {
+      "scene": "sparse_returns",
+      "fault": "invalid_returns",
+      "observations_sha256": "d1aad41c5346b550d599fb7302dcb29b1ef1371b8865144e44d5b0ffe167e107",
+      "summary": {
+        "observations": 121,
+        "scans": 121,
+        "candidates": 0,
+        "incomplete": 0,
+        "tracks": 2,
+        "max_concurrent_candidates": 0,
+        "p99_observation_age_ms": 5.0,
+        "synthetic": true
+      }
+    }
+  ],
+  "wire_cases": [
+    {
+      "corrupt": false,
+      "summary": {
+        "observations": 1663,
+        "scans": 43,
+        "candidates": 1,
+        "incomplete": 0,
+        "tracks": 3,
+        "max_concurrent_candidates": 1,
+        "p99_observation_age_ms": 100.0,
+        "synthetic": true
+      },
+      "metadata": {
+        "provenance": "synthetic_wire_fixture",
+        "sensor": "simulated STL-19P standard frames",
+        "timing_basis": "host_receipt_proxy",
+        "orientation": "assumed fixed level mount",
+        "decoder": {
+          "packets": 1620,
+          "crc_errors": 0,
+          "invalid_packets": 0,
+          "discarded_bytes": 0,
+          "trailing_bytes": 0
+        },
+        "dropped_revolutions": 1,
+        "scan_overflows": 0,
+        "bytes_received": 76140,
+        "raw_chunks": 1620,
+        "scans": 43,
+        "last_received_ms": 4502.222222222223,
+        "last_monitor_ms": 4502.222222222223
+      },
+      "observations_sha256": "2f8fb1454fce8b4eba979489cc07a5c04c2d485be9997414ab664dd2027a7ec6"
+    },
+    {
+      "corrupt": true,
+      "summary": {
+        "observations": 1697,
+        "scans": 41,
+        "candidates": 2,
+        "incomplete": 1,
+        "tracks": 4,
+        "max_concurrent_candidates": 1,
+        "p99_observation_age_ms": 100.0,
+        "synthetic": true
+      },
+      "metadata": {
+        "provenance": "synthetic_wire_fixture",
+        "sensor": "simulated STL-19P standard frames",
+        "timing_basis": "host_receipt_proxy",
+        "orientation": "assumed fixed level mount",
+        "decoder": {
+          "packets": 1584,
+          "crc_errors": 36,
+          "invalid_packets": 0,
+          "discarded_bytes": 1692,
+          "trailing_bytes": 0
+        },
+        "dropped_revolutions": 2,
+        "scan_overflows": 0,
+        "bytes_received": 76140,
+        "raw_chunks": 1620,
+        "scans": 41,
+        "last_received_ms": 4502.222222222223,
+        "last_monitor_ms": 4502.222222222223
+      },
+      "observations_sha256": "4cf3d665c0d21b6a3c908d93a9dfe381b773c3f4ff5ea570b0156a49c2ce4936"
+    }
+  ],
+  "host_timing": {
+    "python": "3.9.6",
+    "os": "Darwin",
+    "architecture": "arm64",
+    "samples": 3025,
+    "p99_step_us": 200.625,
+    "max_step_us": 771.333,
+    "meaning": "One unisolated host run of Detector.step including validation; not QNX timing or a deadline guarantee"
+  },
+  "limitations": [
+    "Synthetic fixtures only",
+    "No hardware capture",
+    "No vehicle classification",
+    "No measured body clearance",
+    "No synchronized IMU or sensor clock"
+  ]
+}

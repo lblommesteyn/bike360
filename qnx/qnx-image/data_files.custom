@@ -1,0 +1,2 @@
+[uid=0 gid=0 perms=755] var/bike360/bike360=@REPO@/qnx/build/qnx/bike360
+[uid=0 gid=0 perms=644] var/bike360/index.html=@REPO@/web/index.html
