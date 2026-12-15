@@ -4,12 +4,13 @@ You have one loop that must never be late, such as an alarm, a motor controller 
 
 1. reserve a CPU core for the critical process,
 2. cap a noisy process with a CPU budget,
-3. start the critical process from the boot image, and
-4. prove it with a kernel trace.
+3. start the critical process from the boot image,
+4. prove it with a kernel trace, and
+5. lock the noisy process out with least privilege, and test that the kernel enforces it.
 
 Everything here runs on the free QNX Everywhere SDP 8.0 with a QEMU x86_64 target. It comes from building [Bike360](https://github.com/lblommesteyn/bike360), where we measured every step. Numbers below are from that project: QNX 8.0 in QEMU with KVM, 4 vCPUs, on Windows/WSL2.
 
-**You need:** QNX SDP 8.0 installed (QNX Everywhere license), a Linux host or WSL2 with QEMU (KVM if available), and about 45 minutes.
+**You need:** QNX SDP 8.0 installed (QNX Everywhere license), a Linux host or WSL2 with QEMU (KVM if available), and about an hour.
 
 ## 1. Build a 4-CPU QEMU image
 
@@ -192,6 +193,52 @@ Our script that does this, and picks the busiest 100 ms window for a per-CPU tim
 
 For comparison, the same code on macOS (no CPU reservation, default priority) had a worst loop delay of 12.1 ms under the same storm. These numbers come from a VM, so some of the QNX delay is the hypervisor's. Expect tighter results on real hardware.
 
+## 7. Lock the noisy process out (least privilege)
+
+A CPU reservation stops the noisy process from *starving* the critical one. It doesn't stop it from *attacking* it: a root process can still write the critical process's memory, signal it, or raise its own priority. QNX 8 lets a process give up those powers for good.
+
+**Do the privileged setup first, then drop.** Map shared memory, set the budget, bind sockets, and only then become an ordinary user and lock the abilities you'll never need again:
+
+```c
+#include <sys/procmgr.h>
+#include <unistd.h>
+
+#define DENY (PROCMGR_ADN_ROOT | PROCMGR_ADN_NONROOT | PROCMGR_AOP_DENY | PROCMGR_AOP_LOCK)
+
+int drop_privileges(uid_t uid, gid_t gid) {
+    if (setgid(gid) || setuid(uid)) return -1;          /* setuid first: it needs the SETUID ability */
+    return procmgr_ability(0,
+        DENY | PROCMGR_AID_PRIORITY, DENY | PROCMGR_AID_SIGNAL, DENY | PROCMGR_AID_PATHSPACE,
+        DENY | PROCMGR_AID_MEM_PHYS, DENY | PROCMGR_AID_IO, DENY | PROCMGR_AID_INTERRUPT,
+        DENY | PROCMGR_AID_SETUID, DENY | PROCMGR_AID_SETGID,
+        DENY | PROCMGR_AID_SPAWN_SETUID, DENY | PROCMGR_AID_SPAWN_SETGID,
+        PROCMGR_AID_EOL) == EOK ? 0 : -1;
+}
+```
+
+`PROCMGR_AOP_LOCK` makes the denial permanent, for this process and anything it spawns. The critical process can do the same with the abilities *it* doesn't need after start-up (`FORK`, `SPAWN`, `SETUID`, `PATHSPACE`...), even though it stays root.
+
+**Give the critical state its own object.** Put what the critical process publishes in a separate shared-memory object, created by root with mode 0644. Only the critical process opens it `O_RDWR`; everyone else maps it `PROT_READ`. A read-only mapping of a read-only open can't be `mprotect`ed to writable.
+
+**Test it, don't assume it.** Right after dropping, try each forbidden action and expect the kernel to refuse:
+
+| Attempt | Expect |
+|---|---|
+| `shm_open(critical, O_RDWR)` | `EPERM` / `EACCES` |
+| `mprotect()` the read-only mapping to `PROT_WRITE` | `EACCES` |
+| `pthread_setschedparam(..., SCHED_FIFO, 41)` (above the critical loop) | `EPERM` |
+| `kill(critical_pid, 0)` | `EPERM` |
+| `setuid(0)` | `EPERM` |
+| `ThreadCtl(_NTO_TCTL_IO, 0)` | `EPERM` |
+
+**The gotcha we hit:** on the first run, the FIFO 41 check *succeeded*. Denying `PROCMGR_AID_PRIORITY` only covers priorities above the system's limit for unprivileged threads, which is 63 by default. Lower that limit with the kernel's `-P` option in the boot image:
+
+```sh
+mkqnximage --build --proc="procnto-smp-instr -P20"
+```
+
+Now no unprivileged thread can use a priority above 20, and all six checks are refused. In Bike360 the dashboard runs this self-test at every start and shows "6 of 6 refused" on its System screen; see `qnx/sandbox.c`.
+
 ## Recap
 
 - One CPU for the critical loop: `ThreadCtl(_NTO_TCTL_RUNMASK_GET_AND_SET_INHERIT)` with a single-CPU mask.
@@ -199,3 +246,4 @@ For comparison, the same code on macOS (no CPU reservation, default priority) ha
 - `SCHED_SPORADIC` budgets for anything that might run away.
 - Start from the IFS and tolerate missing network and disk.
 - `tracelogger` plus `traceprinter` to show it worked.
+- Drop to an ordinary user, deny and lock abilities with `procmgr_ability()`, cap unprivileged priorities with `procnto -P`, and test the sandbox from inside it.

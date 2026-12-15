@@ -20,6 +20,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/mman.h>
 #include <termios.h>
 #include <unistd.h>
 #include <pthread.h>
@@ -465,6 +466,14 @@ int b360_safety_main(const b360_config *cfg) {
     c.pub->priority = prio;
     if (b360_pin_safety("safety")) b360_unpin("safety");
     c.pub->sched_fifo = b360_set_priority(prio, "safety") == 0;
+    /* Real-time hygiene: lock every page we have and will have into RAM, and touch
+     * the stack up front, so the alarm path can never wait on a page fault. */
+    c.pub->mem_locked = mlockall(MCL_CURRENT | MCL_FUTURE) == 0;
+    {
+        volatile char pre[64 * 1024];
+        memset((char *)pre, 0, sizeof pre);
+    }
+    if (c.pub->mem_locked) b360_log("safety", "memory locked (mlockall), stack prefaulted");
     snprintf(c.pub->source, sizeof c.pub->source, "%s", cfg->serial_path ? cfg->serial_path : "tcp bridge");
     b360_safety_end(c.pub);
 

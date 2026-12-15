@@ -12,12 +12,13 @@ A ~$30 rear close-pass alarm for cyclists, built like car safety software on QNX
 |---|---|
 | Dashboard crashed 6 times and frozen once on the **real hardware**, alarm going | safety core never restarted, alarm never stopped |
 | Dashboard sandbox: unprivileged user, abilities locked, `procnto -P20` | **6 of 6** attacks on the safety core refused by the kernel |
-| CPU storm on every core (kernel trace) | **0.0%** of the storm on the safety CPU, worst safety-loop delay **1.5 ms** |
-| `kill -9` the safety core 100 times | **100/100** re-armed, worst **16.6 ms** |
+| Sensor read through QNX's own serial driver (`/dev/ser2`) | frame in to buzzer byte out **81 µs** median, 97 µs max |
+| CPU storm on every core (kernel trace) | **0.0%** of the storm on the safety CPU, worst safety-loop delay **1.2 ms** |
+| `kill -9` the safety core 100 times | **100/100** re-armed, worst under **22 ms** |
 | Alarm change to a `/dev/bike360` client waking up (pulse-driven) | **0.33 ms** median |
 | Armed after kernel start (boot image) | **0.92 s** |
 
-**Where to look in 5 minutes:** `qnx/safety.c` (`pulse_loop`), `qnx/sandbox.c`, `qnx/isolation.c`, `qnx/resmgr.c`, `qnx/qnx-image/`, raw data in `docs/results/`.
+**Where to look in 5 minutes:** `qnx/safety.c` (`pulse_loop`), `qnx/sandbox.c`, `qnx/isolation.c`, `qnx/resmgr.c`, `qnx/qnx-image/`, raw data in `docs/results/`, and the QNX system log of a boot in `docs/results/slog2_boot.txt`.
 
 ## Inspiration
 
@@ -54,6 +55,9 @@ We built this with Claude Code as a coding assistant; the design decisions, the 
 
 | Feature | What it does here | Code |
 |---|---|---|
+| **QNX serial driver on the alarm path** | The sensor arrives on the VM's second UART; QNX's `devc-ser8250` presents it as `/dev/ser2` and the safety core reads it with `ionotify` pulses. The network stack is not on the alarm path at all. Frame in to buzzer byte out: **81 µs** median, **97 µs** max | `qnx/qnx-image/runvm.sh`, `ifs_start.custom` |
+| **Memory locking** | `mlockall(MCL_CURRENT \| MCL_FUTURE)` plus a prefaulted stack: the alarm path never waits on a page fault | `qnx/safety.c` |
+| **QNX system logger** | Every process logs to the `slog2` buffer set `bike360`, so `slog2info -b bike360` shows the whole system; the dashboard serves it at `/slog2.txt` | `qnx/main.c`: `b360_log` |
 | **Pulse-driven safety core** | The safety core is one thread blocked in `MsgReceivePulse()` on a private channel. A `timer_create(SIGEV_PULSE)` kernel timer delivers the 10 ms tick, and `ionotify()` turns "sensor data ready" into pulses on the same channel (events registered with `MsgRegisterEvent`). Pulses carry priority 40, so the kernel runs it the moment either happens | `qnx/safety.c`: `pulse_loop`, `arm` |
 | **Least privilege: dashboard sandbox** | After setup the dashboard becomes `qnxuser` (uid 1000) and denies and locks the `PRIORITY`, `SIGNAL`, `PATHSPACE`, `MEM_PHYS`, `IO`, `INTERRUPT` and `SETUID` abilities with `procmgr_ability()`. The boot image runs `procnto -P20`, so no unprivileged thread can use a priority above 20. A self-test then attempts six attacks on the safety core; the kernel refuses all six | `qnx/sandbox.c`, `qnx/qnx-image/build-image.sh` |
 | **Least privilege: safety core lockdown** | The safety core stays root (it needs FIFO 40 and its CPU) but locks away fork, spawn, setuid, pathspace, physical memory, I/O and interrupt abilities after start-up | `qnx/sandbox.c`: `b360_lockdown_safety` |
@@ -72,20 +76,22 @@ All QNX numbers come from QNX 8.0 in a QEMU/KVM virtual machine (4 vCPUs) on Win
 
 **Push instead of poll.** Alarm change to `/dev/bike360` handling the safety core's pulse: **286 µs** median, 679 µs max. Alarm change to a `select()` client reading the new state: **329 µs** median, 709 µs max. The previous design polled every 10 ms.
 
-**CPU storm.** 8 runaway processes on every core while the simulator drives close passes: the pass is still caught (0.71 m), worst safety-loop delay **1.49 ms**. From the kernel trace: **0.0%** of storm time on CPU 3; the safety core woke 5,841 times in 3 s with ready-to-running **0.2 µs** p50, **11.2 µs** p99.
+**Through the serial driver.** With the sensor on `/dev/ser2`: frame in to buzzer byte out **81 µs** median and **97 µs** max (it was 111 µs / 292 µs through the network stack), and after a safety-core kill, sensor data is flowing again in **43 ms** median (143 ms through the network, which had to reconnect).
+
+**CPU storm.** 8 runaway processes on every core while the simulator drives close passes: the pass is still caught (0.68 m), worst safety-loop delay **1.17 ms**. From the kernel trace: **0.0%** of storm time on CPU 3; the safety core woke 5,841 times in 3 s with ready-to-running **0.2 µs** p50, **11.2 µs** p99.
 
 **With and without the protections** (`tools/isolation_ab.py`, same 20 s storm, safety core restarted in each configuration):
 
 | Configuration | Worst tick delay | Ticks more than 10 ms late |
 |---|---:|---:|
-| Core isolation + SCHED_FIFO 40 | 1.04 ms | **0 of 2,003** |
-| SCHED_FIFO 40 only | 0.45 ms | **0 of 2,003** |
-| Neither, pulse-driven loop | 77 ms | **2 of 2,000** |
+| Core isolation + SCHED_FIFO 40 | 0.59 ms | **0 of 2,003** |
+| SCHED_FIFO 40 only | 1.36 ms | **0 of 2,003** |
+| Neither, pulse-driven loop | 68 ms | **4 of 2,001** |
 | Neither, earlier `poll()` loop | 143 ms | **534 of 1,345** (about 650 more never ran) |
 
 Priority already keeps every deadline on QNX; core isolation keeps the safety CPU free of storm work; and moving the safety core onto kernel timer pulses made even the unprotected case far more robust.
 
-**Killing the safety core itself.** `kill -9` 100 times in a row: re-armed **100 of 100** times, **14.6 ms** p50 and **16.6 ms** worst from kill to the new core's loop running (including its lockdown). That is far inside the board's own 700 ms watchdog, so the buzzer never notices.
+**Killing the safety core itself.** `kill -9` 100 times in a row: re-armed **100 of 100** times, **15.8 ms** p50 and **21.9 ms** worst from kill to the new core's loop running (including memory locking and its lockdown). That is far inside the board's own 700 ms watchdog, so the buzzer never notices.
 
 **On the real hardware.** With the Arduino sensor and buzzer bridged into QNX and the alarm going, we crashed the dashboard 6 times and froze it once from its own System tab. Each crash took it down for about 0.2 s and the freeze for 2.8 s. The safety core stayed the same process the whole time, the alarm held ALERT through every outage, and sensor frames kept arriving; unplugging the board then showed SENSOR_LOST.
 
@@ -97,7 +103,7 @@ Priority already keeps every deadline on QNX; core isolation keeps the safety CP
 - **Close passes are common.** In the UK Near Miss Project, regular cyclists reported a "very scary" incident about once a week on average, and the authors named very close passes as a priority ([road.cc summary of Aldred's study](https://road.cc/content/news/154392-cyclists-experience-scary-near-miss-once-week-according-study), [TRID](https://trid.trb.org/View/1366585)).
 - **The law needs evidence.** Ontario's 1 m rule (HTA s.148(6.1)) carries a $110 fine and 2 demerit points ([Durham Region](https://durham.ca/en/news/onemetre-of-clearance-required-when-travelling-alongside-or-passing-cyclists.aspx)), but enforcement depends on proving the distance. Bike360 logs each pass with a timestamp, the minimum distance and the closing speed.
 - **People already pay for rear radar.** Garmin's newest radar tail light sells for US$419.99 ([Garmin](https://www.garmin.com/en-US/newsroom/press-release/sports-fitness/garmin-unveils-varia-rearvue-820-its-brightest-and-most-powerful-radar-tail-light-for-cyclists/)), and Trek and BBB sell competing units. None of them records evidence or isolates the alarm from the app.
-- **Why QNX.** A rear alarm is safety software: a late alarm is a failed alarm. Running the alarm, the phone link and the evidence on one small computer is the same mixed-criticality problem as a car cockpit, and QNX enforces the split: separate processes, a reserved CPU, budgets, least privilege, early boot and kernel tracing. The obvious customers are e-bike makers and delivery fleets, where the computer is already on the bike.
+- **Why QNX.** A rear alarm is safety software: a late alarm is a failed alarm. Running the alarm, the phone link and the evidence on one small computer is the same mixed-criticality problem as a car cockpit, and QNX enforces the split: separate processes, a reserved CPU, budgets, least privilege, locked memory, a real serial driver, early boot and kernel tracing. The obvious customers are e-bike makers and delivery fleets, where the computer is already on the bike.
 
 ## Challenges we ran into
 
@@ -122,7 +128,6 @@ QNX makes the safety boundary something you configure and then measure: which CP
 
 - QNX on the Raspberry Pi on the helmet, with no VM. (Our Pi got soaked in the Toronto rain; the build already cross-compiles for aarch64.)
 - A real 360 degree lidar (LD06/D500) in place of the ultrasonic stand-in; the wire format is already the same.
-- QNX's serial driver reading the sensor directly instead of the network bridge.
 - QNX's System Launch and Monitor (SLM) in place of our own supervisor.
 
 ## Build and run (summary)
@@ -130,6 +135,6 @@ QNX makes the safety boundary something you configure and then measure: which CP
 Full steps are in the repo README and `docs/submission/tutorial.md`.
 
 1. Install QNX SDP 8.0 (QNX Everywhere license), then `source ~/qnx800/qnxsdp-env.sh`.
-2. `./qnx/qnx-image/build-image.sh` cross-compiles with `qcc -Vgcc_ntox86_64`, builds the QEMU image (`procnto -P20`, Bike360 in the boot image) and boots it.
-3. Feed the sensor: an Arduino running `arduino/bike360_sonar` through `tools/sonar_bridge.py`, or the simulator `tools/fake_sonar.py`.
+2. `./qnx/qnx-image/build-image.sh` cross-compiles with `qcc -Vgcc_ntox86_64`, builds the QEMU image (`procnto -P20`, Bike360 in the boot image, sensor on COM2) and boots it.
+3. Feed the sensor into the VM's COM2 (`/dev/ser2`, TCP 7001 on the host): an Arduino running `arduino/bike360_sonar` through `tools/sonar_bridge.py`, or the simulator `tools/fake_sonar.py`.
 4. Open `http://<host>:8080` on a phone. Optional proof: `tools/chaos_test.py` and `tools/isolation_ab.py`.

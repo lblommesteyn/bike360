@@ -11,6 +11,7 @@
 #include "bike360_common.h"
 #include "bike360_shm.h"
 #include <errno.h>
+#include <fcntl.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -236,6 +237,23 @@ int b360_super_main(const b360_config *cfg, const char *self, int argc, char **a
                 }
                 sp->trace_state = tracer > 0 ? 1 : -1;
                 b360_log("super", "recording kernel trace to %s", sp->trace_path);
+            }
+        }
+        /* QNX system log: every process also logs to slog2 (buffer set "bike360").
+         * Save `slog2info -b bike360` next to the event log every 15 s so the
+         * dashboard can serve it at /slog2.txt. */
+        static double next_slog;
+        if (sp->trace_path[0] && now >= next_slog && now - sp->started_ms > 8000) {
+            next_slog = now + 15000;
+            pid_t lp = fork();
+            if (lp == 0) {
+                char out[200];
+                const char *slash = strrchr(sp->trace_path, '/');
+                snprintf(out, sizeof out, "%.*s/slog2.txt", (int)(slash ? slash - sp->trace_path : 1), slash ? sp->trace_path : ".");
+                int fd = open(out, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+                if (fd >= 0) { dup2(fd, 1); dup2(fd, 2); close(fd); }
+                execlp("slog2info", "slog2info", "-b", "bike360", (char *)NULL);
+                _exit(127);
             }
         }
         /* chaos load */

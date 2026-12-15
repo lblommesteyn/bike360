@@ -1,0 +1,21 @@
+Dec 15 06:17:48.946                  bike360.20487               safety*     0  pinned to CPU mask 0x8
+Dec 15 06:17:48.950                  bike360.20487               safety      0  running SCHED_FIFO priority 40
+Dec 15 06:17:48.954                  bike360.20487               safety      0  memory locked (mlockall), stack prefaulted
+Dec 15 06:17:48.960                  bike360.20487               safety      0  lockdown: fork, spawn, pathspace, mem_phys, io, interrupt and setuid abilities denied and locked
+Dec 15 06:17:48.964                  bike360.20487               safety      0  safety core up (pid 20487), alert < 1.50 m, stale 300 ms
+Dec 15 06:17:48.970                  bike360.20487               safety      0  event loop: kernel timer pulse every 10 ms + ionotify pulses, one MsgReceivePulse() at priority 40
+Dec 15 06:17:49.132                  bike360.36870                 dash*     0  pinned to CPU mask 0x1
+Dec 15 06:17:49.133                  bike360.36872                  dev*     0  pinned to CPU mask 0x1
+Dec 15 06:17:49.136                  bike360.36872                  dev      0  /dev/bike360 up (pid 36872): cat it, or select() on it to wake on alarm changes
+Dec 15 06:17:49.137                  bike360.36870                 dash      0  SCHED_SPORADIC: priority 12 for 15 ms every 100 ms, then 1
+Dec 15 06:17:49.140                  bike360.36870                 dash      0  waiting for /proc/boot/bike360.html and the network
+Dec 15 06:17:49.896                  bike360.36870                 dash      0  sandbox: now uid 1000; priority, signal, pathspace, mem_phys, io, interrupt and setuid abilities denied and locked
+Dec 15 06:17:49.910                  bike360.36870                 dash      0  sandbox self-test: 6 of 6 forbidden actions refused: write the safety state: Operation not permitted; make the safety mapping writable: Permission denied; outrank the safety core (FIFO 41): Operation not permitted; signal the safety core: Operation not permitted; become root: Operation not permitted; take I/O privileges: Operation not permitted
+Dec 15 06:17:49.912                  bike360.36870                 dash      0  dashboard up (pid 36870) on http port 8080
+Dec 15 06:17:50.053                  bike360.20487               safety      0  sensor serial open: /dev/ser2 @ 115200
+Dec 15 06:17:50.055                  bike360.20487               safety      0  state -> CLEAR
+Dec 15 06:17:54.509                  bike360.20487               safety      0  state -> CAUTION
+Dec 15 06:17:55.067                  bike360.20487               safety      0  state -> ALERT
+Dec 15 06:17:55.870                  bike360.20487               safety      0  state -> CAUTION
+Dec 15 06:17:55.871                  bike360.20487               safety      0  close pass #1: min 0.70 m, closing 3.1 m/s
+Dec 15 06:17:56.118                  bike360.20487               safety      0  state -> CLEAR

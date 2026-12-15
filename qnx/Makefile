@@ -42,4 +42,4 @@ build/bike360: $(SYSTEM) $(SYSTEM_H) | build
 
 build/qnx/bike360: $(SYSTEM) $(SYSTEM_H)
 	mkdir -p build/qnx
-	$(QCC) -V$(QNX_VARIANT) -D_QNX_SOURCE $(CFLAGS) $(SYSTEM) -lsocket -lm -o $@
+	$(QCC) -V$(QNX_VARIANT) -D_QNX_SOURCE $(CFLAGS) $(SYSTEM) -lsocket -lslog2 -lm -o $@

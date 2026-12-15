@@ -23,5 +23,18 @@
   "safety event loop: kernel timer pulse every 10 ms + ionotify pulses, one MsgReceivePulse() at priority 40",
   "dash sandbox: now uid 1000; priority, signal, pathspace, mem_phys, io, interrupt and setuid abilities denied and locked",
   "dash sandbox self-test: 6 of 6 forbidden actions refused"
- ]
+ ],
+ "serial_driver_path": {
+  "sensor": "QEMU COM2 (TCP 7001 on the host) -> devc-ser8250 -> /dev/ser2 -> safety core; no network stack on the alarm path",
+  "alarm_path_us": {
+   "p50": 81,
+   "max": 97
+  },
+  "storm_worst_ms": 1.17,
+  "kill_to_sensor_back_ms_p50": 43,
+  "isolation_ab": "docs/results/isolation_ab_qnx_serial.json (full: 0 missed, worst 0.59 ms; FIFO only: 0 missed, worst 1.36 ms; neither: 4 of 2,001 missed, worst 68 ms)",
+  "chaos": "docs/results/chaos_qnx_serial.json (10/10)"
+ },
+ "memory": "mlockall(MCL_CURRENT|MCL_FUTURE) and a prefaulted stack in the safety core",
+ "system_log": "every process logs to slog2 buffer set 'bike360'; sample in docs/results/slog2_boot.txt, live at /slog2.txt"
 }

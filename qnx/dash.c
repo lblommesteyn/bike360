@@ -134,13 +134,13 @@ static size_t state_json(char *o, size_t cap) {
     PUT("]},\"safety\":{\"alive\":%s,\"pid\":%d,\"uptime_s\":%.1f,\"heartbeat_age_ms\":%.0f,\"sched_fifo\":%s,"
         "\"priority\":%d,\"frames\":%llu,\"crc_errors\":%llu,\"invalid_frames\":%llu,\"link_drops\":%llu,"
         "\"proc_us_last\":%.1f,\"proc_us_max\":%.1f,\"loop_late_last_ms\":%.2f,\"loop_late_max_ms\":%.2f,\"loop_late_max_load_ms\":%.2f,"
-        "\"armed_since_boot_s\":%.3f,\"tick_source\":\"%s\",\"locked_down\":%s,\"notify_up\":%s,\"notify_pulses\":%u,\"load_ticks\":%u,\"load_missed\":%u,\"load_late_hist\":[%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u],"
+        "\"armed_since_boot_s\":%.3f,\"tick_source\":\"%s\",\"locked_down\":%s,\"mem_locked\":%s,\"notify_up\":%s,\"notify_pulses\":%u,\"load_ticks\":%u,\"load_missed\":%u,\"load_late_hist\":[%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u],"
         "\"source\":\"%s\"},",
         alive ? "true" : "false", (int)s.pid, s.started_ms > 0 ? (t - s.started_ms) / 1000.0 : 0, hb_age,
         s.sched_fifo ? "true" : "false", s.priority, (unsigned long long)s.frames, (unsigned long long)s.crc_errors,
         (unsigned long long)s.invalid_frames, (unsigned long long)s.link_drops, s.proc_us_last, s.proc_us_max,
         s.loop_late_last_ms, s.loop_late_max_ms, s.loop_late_max_load_ms, s.armed_ms / 1000.0, s.tick_source ? "qnx_timer_pulse" : "poll",
-        s.locked_down ? "true" : "false", s.notify_up ? "true" : "false", s.notify_pulses,
+        s.locked_down ? "true" : "false", s.mem_locked ? "true" : "false", s.notify_up ? "true" : "false", s.notify_pulses,
         s.load_ticks, s.load_missed, s.load_late_hist[0], s.load_late_hist[1], s.load_late_hist[2], s.load_late_hist[3],
         s.load_late_hist[4], s.load_late_hist[5], s.load_late_hist[6], s.load_late_hist[7], s.load_late_hist[8],
         s.load_late_hist[9], s.load_late_hist[10], s.load_late_hist[11], s.source);
@@ -242,6 +242,17 @@ static void handle(client *c) {
         int k = snprintf(h, sizeof h, "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n"
                          "Content-Length: %zu\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n", trace_len);
         if (cqueue(c, h, (size_t)k) == 0) { c->ext = trace; c->ext_len = trace_len; c->ext_off = 0; c->close_after = 1; }
+    } else if (!strcmp(method, "GET") && !strcmp(path, "/slog2.txt")) {
+        /* the QNX system log for the bike360 buffer set, saved by the supervisor */
+        static char slog[60000];
+        char p2[200];
+        const char *tp = shm->super.trace_path, *slash = strrchr(tp, '/');
+        snprintf(p2, sizeof p2, "%.*s/slog2.txt", (int)(slash ? slash - tp : 1), slash ? tp : ".");
+        FILE *f = fopen(p2, "r");
+        size_t n = f ? fread(slog, 1, sizeof slog - 1, f) : 0;
+        if (f) fclose(f);
+        if (!n) { reply(c, "404 Not Found", "text/plain", "no slog2 output yet", 19); cflush(c); return; }
+        reply(c, "200 OK", "text/plain; charset=utf-8", slog, n);
     } else if (!strcmp(method, "OPTIONS")) {
         const char *h = "HTTP/1.1 204 No Content\r\nAccess-Control-Allow-Origin: *\r\n"
                         "Access-Control-Allow-Methods: GET, POST\r\nConnection: close\r\n\r\n";

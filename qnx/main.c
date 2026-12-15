@@ -19,6 +19,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#ifdef __QNXNTO__
+#include <sys/slog2.h>
+#endif
 
 void b360_log(const char *who, const char *fmt, ...) {
     char line[512];
@@ -27,6 +30,24 @@ void b360_log(const char *who, const char *fmt, ...) {
     vsnprintf(line, sizeof line, fmt, ap);
     va_end(ap);
     fprintf(stderr, "[%10.3f] %-6s %s\n", b360_now_ms() / 1000.0, who, line);
+#ifdef __QNXNTO__
+    /* also to the QNX system logger: `slog2info -b bike360` shows every process */
+    static slog2_buffer_t buf;
+    static int tried;
+    if (!tried) {
+        tried = 1;
+        static slog2_buffer_set_config_t cfg;
+        static char name[32];
+        snprintf(name, sizeof name, "%s", who);
+        cfg.buffer_set_name = "bike360";
+        cfg.num_buffers = 1;
+        cfg.verbosity_level = SLOG2_INFO;
+        cfg.buffer_config[0].buffer_name = name;
+        cfg.buffer_config[0].num_pages = 4;
+        if (slog2_register(&cfg, &buf, 0) == -1) buf = NULL;
+    }
+    if (buf) slog2f(buf, 0, SLOG2_INFO, "%s", line);
+#endif
 }
 
 int b360_set_priority(int priority, const char *who) {

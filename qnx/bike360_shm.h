@@ -48,6 +48,7 @@ typedef struct {
     double state_changed_ms;       /* last alarm-state change (for /dev/bike360 wake-up latency) */
     int tick_source;               /* 0 poll() timeout, 1 QNX timer pulse */
     int locked_down;               /* abilities it no longer needs were dropped after start-up */
+    int mem_locked;                /* mlockall() succeeded: no page faults on the alarm path */
     int notify_up;                 /* connected to /dev/bike360 for change pulses */
     uint32_t notify_pulses;
     /* every 10 ms tick while chaos load runs: how late it was (histogram, edges in B360_LATE_EDGES) */

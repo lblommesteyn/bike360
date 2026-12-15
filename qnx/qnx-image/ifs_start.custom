@@ -1,5 +1,6 @@
 # local/snippets/ifs_start.custom
 # Bike360 safety core: first thing after the kernel. It waits for the sensor link,
 # the network and the data disk on its own; the alarm path is live from here.
+# The sensor arrives on COM2 through QNX's own serial driver (devc-ser8250).
 display_msg "---> Bike360 safety core (boot image)"
-bike360 run --tcp 7000 --web /proc/boot/bike360.html --priority 40 --isolate 1 --log /data/var/bike360/events.jsonl &
+bike360 run --serial /dev/ser2 --baud 115200 --web /proc/boot/bike360.html --priority 40 --isolate 1 --log /data/var/bike360/events.jsonl &

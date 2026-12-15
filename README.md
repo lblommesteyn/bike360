@@ -29,6 +29,9 @@ The safety core reads nothing the dashboard writes, so a crashed, frozen or misb
 
 | QNX feature | Where | What it does |
 |---|---|---|
+| QNX serial driver on the alarm path | `qnx/qnx-image/runvm.sh`, `ifs_start.custom` | The sensor arrives on a UART that `devc-ser8250` presents as `/dev/ser2`; the network stack is not on the alarm path. Frame in to buzzer byte out: **81 µs** median, 97 µs max. |
+| Memory locking | `qnx/safety.c` | `mlockall(MCL_CURRENT \| MCL_FUTURE)` and a prefaulted stack: the alarm path never waits on a page fault. |
+| QNX system logger | `qnx/main.c` `b360_log` | Every process logs to the `slog2` buffer set `bike360` (`slog2info -b bike360`); the dashboard serves it at `/slog2.txt`. |
 | Pulse-driven safety core | `qnx/safety.c` `pulse_loop` | One thread in `MsgReceivePulse()`: a `timer_create(SIGEV_PULSE)` 10 ms tick plus `ionotify()` pulses for sensor input, all at priority 40. |
 | Least privilege | `qnx/sandbox.c`, `procnto -P20` | Dashboard runs as uid 1000 with `procmgr_ability()` locks; unprivileged threads capped at priority 20. Self-test: **6 of 6** attacks on the safety core refused. Safety core locks away fork, spawn and setuid after start-up. |
 | Read-only safety state | `qnx/bike360_shm.c` | The safety core's state is its own root-owned shared-memory object; everyone else maps it read-only. |
@@ -46,14 +49,14 @@ Measured on QNX 8.0 (x86_64, QEMU with KVM, 4 vCPUs). Raw data in [`docs/results
 
 | | Result |
 |---|---|
-| Sensor frame to alarm decision | **0.16 ms** p50, real Arduino sensor |
+| Sensor frame to alarm decision | **81 µs** p50 through QNX's serial driver (0.16 ms with the real Arduino over the network bridge) |
 | Dashboard crash, then serving again | **0.3 s**; safety core untouched |
 | Frozen dashboard | killed and replaced in about 2 s |
-| Close pass during a CPU storm on every core | caught (0.62 to 0.75 m); worst safety-loop delay 1.5 ms on the pulse-driven build (1.1 to 3.8 ms on earlier builds) |
+| Close pass during a CPU storm on every core | caught (0.62 to 0.75 m); worst safety-loop delay 1.17 ms on the current build (1.1 to 3.8 ms on earlier builds) |
 | Dashboard sandbox self-test | **6 of 6** attacks on the safety core refused by the kernel |
 | Alarm change to a `/dev/bike360` client waking | **0.33 ms** median (was up to 10 ms with polling) |
 | Kernel trace during the storm | **0.0%** of storm time on CPU 3; safety wake-up p99 **11.2 µs** |
-| `kill -9` the safety core itself, 100 times | **100 / 100** re-armed, 14.6 ms p50, 16.6 ms worst |
+| `kill -9` the safety core itself, 100 times | **100 / 100** re-armed, about 15 ms p50, under 22 ms worst; sensor data flowing again 43 ms p50 |
 | Real hardware, alarm active | 6 dashboard crashes + 1 freeze: safety core never restarted, alarm held, sensor frames never stopped |
 
 **With and without the protections.** Same 20 s storm, safety core restarted in each configuration (`tools/isolation_ab.py`):
@@ -97,10 +100,10 @@ Open http://localhost:8080. QNX-only features (runmask, sporadic budget, `/dev/b
 ```sh
 source ~/qnx800/qnxsdp-env.sh
 ./qnx/qnx-image/build-image.sh        # cross-compiles, builds the QEMU image, boots it
-python3 tools/sonar_bridge.py <serial-port-or-pty> <qnx-host>:7000
+python3 tools/sonar_bridge.py <serial-port-or-pty> <qnx-host>:7001   # into the VM's COM2 = /dev/ser2
 ```
 
-`build-image.sh` builds `bike360` with `qcc -Vgcc_ntox86_64`, adds it to the image with the snippets in `qnx/qnx-image/`, and boots QEMU headless with the dashboard on port 8080 and the sensor link on 7000. Serial console: `~/qnxvm/output/qemu.out`.
+`build-image.sh` builds `bike360` with `qcc -Vgcc_ntox86_64`, adds it to the image with the snippets in `qnx/qnx-image/`, and boots QEMU headless (`procnto -P20`) with the dashboard on port 8080 and the VM's second UART (COM2) on TCP 7001. QNX's `devc-ser8250` driver presents it as `/dev/ser2`, which the safety core reads: no network stack on the alarm path. Serial console: `~/qnxvm/output/qemu.out`.
 
 **Real board:** `arduino-cli compile --fqbn arduino:avr:uno arduino/bike360_sonar`, then `upload`, then bridge its serial port to QNX as above.
 
