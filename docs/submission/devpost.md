@@ -61,6 +61,8 @@ From the kernel trace (3 s of `tracelogger` during a storm):
 - **0.0%** of storm time landed on the reserved CPU 3; CPUs 0 to 2 were 98 to 100% storm.
 - The safety core woke **5,841** times. Ready-to-running time: **0.2 µs** p50, **11.2 µs** p99, **97.2 µs** max.
 
+Automated proof: `tools/chaos_test.py` crashes the dashboard, freezes it and storms every core, then checks the guarantees. On the QNX VM it passes 8/8 (close pass caught mid-storm at 0.62 m, worst loop delay 2.75 ms, safety core restarts 0). GitHub Actions runs the same whole-system test on every push against the simulated sensor.
+
 Other results: alarm armed **0.96 s** after kernel start (down from 2.88 s when started from the normal startup scripts). On QNX a crashed dashboard is serving again in about **0.36 s** (measured end to end from a client, including a 150 ms port-release wait); a frozen one is killed within **1.5 s** of its last heartbeat. The safety core restart count stays at 0.
 
 ## Potential impact
