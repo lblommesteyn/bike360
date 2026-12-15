@@ -15,6 +15,7 @@
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <poll.h>
+#include <stdlib.h>
 #include <signal.h>
 #include <stdio.h>
 #include <string.h>
@@ -131,7 +132,9 @@ static int feed(core *c, const uint8_t *data, size_t n, double t) {
             continue;
         }
         f->used = 0;
-        c->frames++;
+        if (!c->frames++) {
+            b360_safety_begin(c->pub); c->pub->first_frame_ms = t0; b360_safety_end(c->pub);
+        }
         double ranges[12];
         int nv = 0, nr = 0;
         for (int k = 0; k < 12; ++k) {
@@ -228,11 +231,16 @@ int b360_safety_main(const b360_config *cfg) {
     b360_safety_begin(c.pub);
     memset(c.pub->lat, 0, sizeof c.pub->lat);
     c.pub->lat_count = 0;
+    c.pub->first_frame_ms = 0;
+    c.pub->load_ticks = c.pub->load_missed = 0;
+    memset(c.pub->load_late_hist, 0, sizeof c.pub->load_late_hist);
     c.pub->pid = getpid();
     c.pub->started_ms = b360_now_ms();
-    c.pub->priority = cfg->priority;
-    b360_pin_safety("safety");
-    c.pub->sched_fifo = b360_set_priority(cfg->priority, "safety") == 0;
+    /* B360_PRIORITY overrides --priority for A/B runs (0 = ordinary priority, like the load) */
+    int prio = getenv("B360_PRIORITY") ? atoi(getenv("B360_PRIORITY")) : cfg->priority;
+    c.pub->priority = prio;
+    if (b360_pin_safety("safety")) b360_unpin("safety");
+    c.pub->sched_fifo = b360_set_priority(prio, "safety") == 0;
     snprintf(c.pub->source, sizeof c.pub->source, "%s", cfg->serial_path ? cfg->serial_path : "tcp bridge");
     b360_safety_end(c.pub);
 
@@ -277,7 +285,17 @@ int b360_safety_main(const b360_config *cfg) {
         if (now >= next_tick) {
             c.late_last = now - next_tick;
             if (now - start > 2000 && c.late_last > c.late_max) c.late_max = c.late_last;
-            if (c.shm->super.hog_procs > 0 && c.late_last > c.late_max_load) c.late_max_load = c.late_last;
+            if (c.shm->super.hog_procs > 0) {
+                if (c.late_last > c.late_max_load) c.late_max_load = c.late_last;
+                static const double edges[] = B360_LATE_EDGES;
+                int b = 0;
+                while (b < B360_LATE_BUCKETS - 1 && c.late_last > edges[b]) b++;
+                b360_safety_begin(c.pub);
+                c.pub->load_ticks++;
+                c.pub->load_late_hist[b]++;
+                if (c.late_last > tick) c.pub->load_missed++;
+                b360_safety_end(c.pub);
+            }
             det_state before = c.det.state;
             det_tick(&c.det, now);
             if (c.det.state != before) { send_state(&c); changed = 1; }

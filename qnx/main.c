@@ -74,7 +74,7 @@ int b360_parse_args(int argc, char **argv, b360_config *c) {
 int main(int argc, char **argv) {
     if (argc < 2) { usage(); return 2; }
     const char *role = argv[1];
-    if (!strcmp(role, "hog")) { b360_pin_others("hog"); return b360_hog_main(); }
+    if (!strcmp(role, "hog")) { if (b360_pin_others("hog")) b360_unpin("hog"); return b360_hog_main(); }
     if (!strcmp(role, "dev")) return b360_resmgr_main();
     if (!strcmp(role, "watch")) return b360_watch_main();
     b360_config cfg;

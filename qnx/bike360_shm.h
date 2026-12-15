@@ -17,6 +17,9 @@
 #define B360_SHM_NAME "/bike360_state"
 #define B360_MAGIC 0xB1C3600Du
 #define B360_LAT_RING 256
+#define B360_LATE_BUCKETS 12
+/* upper bucket edges in ms; the last bucket is everything above 50 ms */
+#define B360_LATE_EDGES {0.05, 0.1, 0.2, 0.5, 1, 2, 3, 5, 10, 20, 50}
 
 typedef struct {
     double t_ms;           /* when the alarm-changing frame finished arriving */
@@ -35,6 +38,10 @@ typedef struct {
     double proc_us_last, proc_us_max, loop_late_max_ms, loop_late_last_ms;
     double loop_late_max_load_ms;  /* worst loop delay while chaos load was running */
     double armed_ms;               /* monotonic clock when the detector loop started (time since boot on QNX) */
+    double first_frame_ms;         /* first valid sensor frame after this process started, 0 until then */
+    /* every 10 ms tick while chaos load runs: how late it was (histogram, edges in B360_LATE_EDGES) */
+    uint32_t load_ticks, load_missed;   /* missed = later than one full tick period */
+    uint32_t load_late_hist[B360_LATE_BUCKETS];
     int sched_fifo, priority;
     b360_latency lat[B360_LAT_RING];
     uint32_t lat_count;    /* total recorded; ring index = count % ring */
@@ -58,6 +65,11 @@ typedef struct {
     uint32_t dev_reads;
     int trace_state;        /* 0 none, 1 recording, 2 ready, -1 failed */
     char trace_path[160];
+    /* scheduling mode for A/B runs: 0 full (core isolation + SCHED_FIFO), 1 priority only, 2 neither */
+    int mode;
+    /* safety-core kill test: when it was killed, how long until the new one was armed / had sensor data */
+    uint32_t safety_kills;
+    double safety_kill_ms, safety_rearm_ms, safety_sensor_back_ms;
 } b360_super;
 
 typedef struct {
@@ -68,6 +80,9 @@ typedef struct {
     double hog_request_until_ms;
     uint32_t hog_request_seq;
     uint32_t trace_request_seq;   /* record a kernel trace while the chaos load runs */
+    uint32_t safety_kill_seq;     /* SIGKILL the safety core (restart test) */
+    uint32_t mode_request_seq;
+    int mode_request;
 } b360_dash;
 
 typedef struct {

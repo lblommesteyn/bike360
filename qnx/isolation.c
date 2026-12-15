@@ -87,6 +87,14 @@ int b360_pin_others(const char *who) {
     return pin(1u << cpu, who);
 }
 
+/* Isolation switched off at runtime (A/B runs): undo the CPU mask inherited from
+ * the supervisor so this process may run on any CPU, like an ordinary system. */
+int b360_unpin(const char *who) {
+    const char *e = getenv("B360_ISOLATE");
+    if (!e || *e != '0' || b360_ncpus() < 2) return -1;
+    return pin((1u << b360_ncpus()) - 1, who);
+}
+
 int b360_set_sporadic(int prio, int low_prio, int budget_ms, int period_ms, const char *who) {
 #if defined(__QNXNTO__) && defined(SCHED_SPORADIC)
     struct sched_param p;

@@ -18,7 +18,7 @@ PTY="$(head -1 "$WORK/pty")"
 ./qnx/build/bike360 run --serial "$PTY" --web web/index.html --http "$PORT" --log "$WORK/events.jsonl" >"$WORK/run.log" 2>&1 &
 B360=$!
 for _ in $(seq 100); do curl -sf "localhost:$PORT/state" >/dev/null && break; sleep 0.1; done
-python3 tools/chaos_test.py "http://localhost:$PORT" --max-delay-ms "$MAXD"
+python3 tools/chaos_test.py "http://localhost:$PORT" --max-delay-ms "$MAXD" --storm-s "${B360_STORM_S:-26}" --kills "${B360_KILLS:-10}"
 STATUS=$?
 [ $STATUS -eq 0 ] || { echo "--- bike360 log"; tail -40 "$WORK/run.log"; }
 exit $STATUS

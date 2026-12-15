@@ -8,6 +8,7 @@ tools/fake_sonar.py. Steps:
   1. crash the dashboard (SIGSEGV)       -> it comes back, safety core untouched
   2. freeze the dashboard (busy loop)    -> supervisor kills it, safety core untouched
   3. CPU storm on every core             -> passes still detected, loop delay bounded
+  4. kill -9 the safety core itself, N times -> supervisor re-arms it, sensor data back
 Exit code 0 only if every check passes. Standard library only.
 """
 import argparse, json, sys, time, urllib.request
@@ -40,6 +41,9 @@ def main():
     ap.add_argument("--storm-s", type=float, default=26, help="storm length; 26 s covers one fake_sonar scenario loop")
     ap.add_argument("--max-delay-ms", type=float, default=20, help="worst allowed safety-loop delay during the storm")
     ap.add_argument("--no-expect-pass", action="store_true", help="don't require a close pass during the storm (real sensor, nobody passing)")
+    ap.add_argument("--kills", type=int, default=20, help="how many times to SIGKILL the safety core in step 4 (0 skips)")
+    ap.add_argument("--max-rearm-ms", type=float, default=200, help="worst allowed kill -> re-armed time")
+    ap.add_argument("--json", help="write the measurements to this file")
     a = ap.parse_args()
     base = a.base.rstrip("/")
     results = []
@@ -94,6 +98,37 @@ def main():
     lat = d["latency"]
     if lat.get("p50_us") is not None:
         print(f"  info  alarm path (frame in -> buzzer byte out): p50 {lat['p50_us']:.0f} us, max {lat['max_us']:.0f} us")
+
+    rearm, back = [], []
+    if a.kills > 0:
+        print(f"4. kill -9 the safety core {a.kills} times")
+        for i in range(a.kills):
+            before = get(base)["super"]
+            post(base, "/chaos/kill_safety")
+            t0, s = time.time(), None
+            while time.time() - t0 < 5:
+                try:
+                    s = get(base, timeout=0.5)["super"]
+                    if s["safety_kills"] > before["safety_kills"] and s["safety_rearm_ms"] > 0 and s["safety_sensor_back_ms"] > 0:
+                        break
+                except Exception:
+                    pass
+                time.sleep(0.01)
+            if s and s["safety_rearm_ms"] > 0:
+                rearm.append(s["safety_rearm_ms"])
+                if s["safety_sensor_back_ms"] > 0: back.append(s["safety_sensor_back_ms"])
+            time.sleep(0.4)
+        def pct(v, q): v = sorted(v); return v[min(len(v) - 1, int(len(v) * q))] if v else float("nan")
+        check("safety core re-armed after every kill", len(rearm) == a.kills, f"{len(rearm)}/{a.kills}")
+        if rearm:
+            check(f"kill -> re-armed <= {a.max_rearm_ms:.0f} ms", max(rearm) <= a.max_rearm_ms,
+                  f"p50 {pct(rearm, .5):.1f} ms, max {max(rearm):.1f} ms")
+        if back:
+            print(f"  info  kill -> sensor data flowing again: p50 {pct(back, .5):.0f} ms, max {max(back):.0f} ms "
+                  f"({len(back)}/{a.kills}; includes the sensor bridge reconnecting)")
+    if a.json:
+        json.dump({"results": [{"check": n, "ok": ok, "detail": det} for n, ok, det in results],
+                   "rearm_ms": rearm, "sensor_back_ms": back, "os": d0["super"]["os"]}, open(a.json, "w"), indent=1)
 
     failed = [r for r in results if not r[1]]
     print(f"\n{len(results) - len(failed)}/{len(results)} checks passed" + ("" if not failed else ": " + ", ".join(r[0] for r in failed)))

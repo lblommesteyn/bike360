@@ -55,13 +55,27 @@ All QNX numbers come from QNX 8.0 in a QEMU/KVM virtual machine (4 vCPUs) on Win
 | Worst safety-loop delay during a CPU storm | 2.6 to 3.8 ms | 12.1 ms (20.2 ms worst overall) |
 | Alarm path, frame in to buzzer byte out (p50) | 76 to 89 µs | 15 µs |
 | Safety core restarts during chaos | 0 | 0 |
+| `kill -9` the safety core: kill to re-armed | 14.3 ms p50, 23.5 ms max (100/100) | 5.3 ms p50 |
 
 From the kernel trace (3 s of `tracelogger` during a storm):
 
 - **0.0%** of storm time landed on the reserved CPU 3; CPUs 0 to 2 were 98 to 100% storm.
 - The safety core woke **5,841** times. Ready-to-running time: **0.2 µs** p50, **11.2 µs** p99, **97.2 µs** max.
 
-Automated proof: `tools/chaos_test.py` crashes the dashboard, freezes it and storms every core, then checks the guarantees. On the QNX VM it passes 8/8 (close pass caught mid-storm at 0.62 m, worst loop delay 2.75 ms, safety core restarts 0). GitHub Actions runs the same whole-system test on every push against the simulated sensor.
+Automated proof: `tools/chaos_test.py` crashes the dashboard, freezes it, storms every core, then kills the safety core itself 100 times, and checks the guarantees. On the QNX VM it passes 10/10 (close pass caught mid-storm at 0.73 m, worst loop delay 1.11 ms, safety core restarts 0 during the dashboard and storm tests). GitHub Actions runs the same whole-system test on every push against the simulated sensor.
+
+**With and without QNX's protections** (`tools/isolation_ab.py`, same 20 s storm of 8 busy processes each time; the safety core times every 10 ms tick):
+
+| Configuration | p99 tick lateness | Worst | Ticks more than 10 ms late |
+|---|---:|---:|---:|
+| Core isolation + `SCHED_FIFO` 40 (shipping) | 0.2 ms or less | 2.09 ms | **0 of 2,002** |
+| `SCHED_FIFO` 40 only | 1 ms or less | 1.88 ms | **0 of 2,001** |
+| Neither (safety core at the load's priority) | 20 ms or less | 143 ms | **534 of 1,345**, and about 650 ticks never ran |
+
+Priority alone already keeps every deadline on QNX. Core isolation tightens the tail (p99 0.2 ms instead of 1 ms) and keeps the safety CPU completely free of storm time, which the kernel trace shows as 0.0%. Raw data: `docs/results/isolation_ab_qnx.json`.
+
+**Killing the safety core itself.** The safety core is designed never to need a restart, so we killed it anyway: `kill -9` 100 times in a row on QNX. The supervisor re-armed it **100 of 100** times, in **14.3 ms** p50 and **23.5 ms** worst from kill to the new core's detector loop running. That is far inside the board's own 700 ms watchdog, so the buzzer never even notices; if the core stayed down, the board would switch to its own "monitor lost" signal instead of going silent. Raw data: `docs/results/chaos_qnx.json`.
+
 
 Other results: alarm armed **0.96 s** after kernel start (down from 2.88 s when started from the normal startup scripts). On QNX a crashed dashboard is serving again in about **0.36 s** (measured end to end from a client, including a 150 ms port-release wait); a frozen one is killed within **1.5 s** of its last heartbeat. The safety core restart count stays at 0.
 

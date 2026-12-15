@@ -24,6 +24,21 @@
 
 static volatile sig_atomic_t stop;
 static void on_sig(int s) { (void)s; stop = 1; }
+static void on_child(int s) { (void)s; }   /* only to cut the poll sleep short */
+
+static const char *mode_names[] = {"full", "priority", "none"};
+
+/* A/B modes reach the children through the environment, read at their startup. */
+static void apply_mode(b360_super *sp, int mode, int isolate_cfg) {
+    sp->mode = mode;
+    if (mode == 0) {
+        setenv("B360_ISOLATE", isolate_cfg ? "1" : "0", 1);
+        unsetenv("B360_PRIORITY");
+    } else {
+        setenv("B360_ISOLATE", "0", 1);
+        if (mode == 2) setenv("B360_PRIORITY", "0", 1); else unsetenv("B360_PRIORITY");
+    }
+}
 
 static const char *self_path;
 static int child_argc;
@@ -89,6 +104,13 @@ int b360_super_main(const b360_config *cfg, const char *self, int argc, char **a
     signal(SIGINT, on_sig);
     signal(SIGTERM, on_sig);
     signal(SIGPIPE, SIG_IGN);
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_handler = on_child;          /* no SA_RESTART: a dead child ends usleep early */
+    sigaction(SIGCHLD, &sa, NULL);
+    char base_partitions[128];
+    snprintf(base_partitions, sizeof base_partitions, "%s", sp->partitions);
+    int base_safety_cpu = sp->safety_cpu;
 
     sp->safety_pid = spawn("safety", aps_safety);
     usleep(100000);
@@ -106,6 +128,8 @@ int b360_super_main(const b360_config *cfg, const char *self, int argc, char **a
     int nhogs = 0;
     uint32_t seen_hog_seq = shm->dash.hog_request_seq;
     uint32_t seen_trace_seq = shm->dash.trace_request_seq;
+    uint32_t seen_kill_seq = shm->dash.safety_kill_seq;
+    uint32_t seen_mode_seq = shm->dash.mode_request_seq;
     pid_t tracer = -1;
     /* kernel traces go next to the event log */
     if (cfg->log_path) {
@@ -150,6 +174,45 @@ int b360_super_main(const b360_config *cfg, const char *self, int argc, char **a
                 for (int i = 0; i < nhogs; ++i) if (hogs[i] == dead) { hogs[i] = hogs[--nhogs]; break; }
                 sp->hog_procs = nhogs;
             }
+        }
+        /* safety-core kill test: measure kill -> new core armed, and kill -> first sensor frame */
+        if (sp->safety_kill_ms > 0) {
+            b360_safety snap;
+            b360_safety_read(&shm->safety, &snap);
+            if (snap.pid == sp->safety_pid && snap.armed_ms > sp->safety_kill_ms) {
+                if (sp->safety_rearm_ms == 0) {
+                    sp->safety_rearm_ms = snap.armed_ms - sp->safety_kill_ms;
+                    b360_log("super", "safety core re-armed %.1f ms after kill", sp->safety_rearm_ms);
+                }
+                if (sp->safety_sensor_back_ms == 0 && snap.first_frame_ms > sp->safety_kill_ms)
+                    sp->safety_sensor_back_ms = snap.first_frame_ms - sp->safety_kill_ms;
+            }
+        }
+        uint32_t kseq = __atomic_load_n(&shm->dash.safety_kill_seq, __ATOMIC_SEQ_CST);
+        if (kseq != seen_kill_seq) {
+            seen_kill_seq = kseq;
+            sp->safety_rearm_ms = sp->safety_sensor_back_ms = 0;
+            sp->safety_kill_ms = b360_now_ms();
+            sp->safety_kills++;
+            b360_log("super", "chaos: killing the safety core (SIGKILL)");
+            kill(sp->safety_pid, SIGKILL);
+        }
+        uint32_t mseq = __atomic_load_n(&shm->dash.mode_request_seq, __ATOMIC_SEQ_CST);
+        if (mseq != seen_mode_seq) {
+            seen_mode_seq = mseq;
+            int m = shm->dash.mode_request;
+            if (m < 0 || m > 2) m = 0;
+            apply_mode(sp, m, cfg->isolate);
+            if (m == 0) {
+                sp->safety_cpu = base_safety_cpu;
+                snprintf(sp->partitions, sizeof sp->partitions, "%s", base_partitions);
+            } else {
+                sp->safety_cpu = -1;
+                snprintf(sp->partitions, sizeof sp->partitions, m == 1 ? "A/B run: no core isolation, safety core SCHED_FIFO %d"
+                         : "A/B run: no core isolation, safety core at ordinary priority", cfg->priority);
+            }
+            b360_log("super", "mode -> %s; restarting the safety core with it", mode_names[m]);
+            kill(sp->safety_pid, SIGKILL);
         }
         /* hung dashboard: no heartbeat for 1.5 s */
         if (sp->dash_pid > 0 && now - dash_started > 2000 && now - shm->dash.heartbeat_ms > 1500) {

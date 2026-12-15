@@ -37,7 +37,7 @@ b360_shared *b360_shm_open(int create) {
     if (create) {
         memset(s, 0, sizeof *s);
         s->magic = B360_MAGIC;
-        s->version = 1;
+        s->version = 2;
     } else if (s->magic != B360_MAGIC) {
         munmap(p, sizeof *s);
         return NULL;

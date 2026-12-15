@@ -62,7 +62,7 @@ def main():
                     except OSError: pass
             if sock is not None:
                 sock.close()
-        time.sleep(1)
+        time.sleep(0.1)   # reconnect fast: a restarted safety core is listening again within ms
 
 
 if __name__ == "__main__":

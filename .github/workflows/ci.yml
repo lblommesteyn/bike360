@@ -9,5 +9,5 @@ jobs:
         run: make -C qnx build/detector-test && ./qnx/build/detector-test
       - name: Python research prototype tests
         run: python3 -m unittest discover -s tests
-      - name: Whole system under chaos (crash, freeze, CPU storm) against the simulated sensor
+      - name: Whole system under chaos (crash, freeze, CPU storm, safety-core kills) against the simulated sensor
         run: tools/system_test.sh 200

@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bike360 hardware build</title>
+<meta name="claude:search" content="A step-by-step build guide for the Bike360 rear close-pass alarm: an Arduino with an ultrasonic distance sensor and a buzzer, wired, flashed, tested and mounted on a helmet. It has an interactive wiring diagram that highlights each wire, a parts checklist, a distance simulator that shows what the alarm does, a helmet mounting drawing and copyable commands. Like an electronics kit instruction sheet.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#eef0ff,#0c0f2a);--card:light-dark(#ffffff,#161a3d);--ink:light-dark(#12163a,#eef0ff);--soft:light-dark(#4a5080,#a9afe0);
+--line:light-dark(#d5d9f5,#2a3066);--blue:light-dark(#2f4cff,#7d93ff);--hero:light-dark(#2f4cff,#1a2272);--red:#ff3b4e;--amber:#f5a300;
+--wire-gnd:light-dark(#1d1f2e,#c9cce8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:20px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,52px);font-weight:700}
+h2{font-size:clamp(26px,3.4vw,36px);margin-bottom:14px}
+h3{font-size:19px;margin-bottom:6px}
+p{margin:0 0 12px;max-width:68ch}
+a{color:var(--blue)}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;font:14px/1.5 ui-monospace,Menlo,monospace}
+header.band{background:var(--hero);color:#fff;padding-bottom:28px}
+header p{color:#dfe4ff;font-size:17px}
+nav{display:flex;gap:8px;flex-wrap:nowrap;margin-top:18px}
+nav a{flex:none;color:#fff;text-decoration:none;border:1px solid #ffffff55;border-radius:99px;padding:8px 14px;font-size:14px}
+nav a:hover,nav a:focus-visible{background:#ffffff22}
+.hero{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}}
+figure{margin:0}
+.diagram{background:var(--card);border-radius:20px;padding:12px}
+.diagram svg{width:100%;height:auto;display:block;color:var(--ink)}
+figcaption{font-size:14px;color:var(--soft);padding:8px 6px 2px}
+.steps{display:grid;gap:8px}
+.step{display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px;align-items:center;background:var(--card);border:2px solid transparent;border-radius:16px;padding:10px 12px;cursor:pointer;text-align:left;color:var(--ink);font:inherit;width:100%}
+.step[aria-pressed=true]{border-color:var(--blue)}
+.step:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.step b{display:block;font-size:16px}
+.step span{font-size:14px;color:var(--soft)}
+.dot{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-weight:700;color:#fff;font-size:15px}
+.wire{transition:opacity .2s}
+svg.focus .wire{opacity:.12}svg.focus .wire.on{opacity:1}
+.done{font-size:14px;color:var(--soft);margin-top:6px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px}
+.card{background:var(--card);border-radius:20px;padding:20px}
+ul.check{list-style:none;padding:0;margin:0;display:grid;gap:4px}
+ul.check label{display:flex;gap:12px;align-items:flex-start;padding:8px 4px;cursor:pointer;min-height:44px}
+ul.check input{width:22px;height:22px;accent-color:var(--blue);flex:none;margin-top:1px}
+ul.check small{display:block;color:var(--soft);font-size:14px}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:14px;color:var(--soft);font-weight:600}
+.sw{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:6px}
+.cmd{position:relative;background:light-dark(#141838,#080a1e);color:#e8ebff;border-radius:14px;padding:14px 16px;margin:8px 0 14px}
+.cmd pre{margin:0;padding-right:70px}
+.cmd button{position:absolute;top:8px;right:8px;min-height:36px;padding:0 12px;border-radius:10px;border:0;background:#2f4cff;color:#fff;font:600 14px Inter,sans-serif;cursor:pointer}
+.sim{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px;align-items:center}
+@media(max-width:760px){.sim{grid-template-columns:minmax(0,1fr)}}
+.road{position:relative;height:110px;border-radius:16px;overflow:hidden;background:linear-gradient(90deg,var(--red) 0 33.3%,var(--amber) 33.3% 66.6%,light-dark(#cfd6ff,#2a3270) 66.6%)}
+.road i{position:absolute;bottom:8px;font:600 13px Inter,sans-serif;color:#fff;font-style:normal}
+.road .tick{position:absolute;top:0;bottom:0;width:2px;background:#ffffffaa}
+.road .rider{position:absolute;left:6px;top:24px;width:46px;height:46px;border-radius:50%;background:#fff;display:grid;place-items:center;font:700 12px Inter;color:#12163a}
+.road .car{position:absolute;top:22px;width:64px;height:40px;border-radius:12px 18px 18px 12px;background:#fff;box-shadow:0 4px 0 #0002;transition:left .15s}
+.road .car::after{content:"";position:absolute;left:8px;top:8px;width:18px;height:24px;border-radius:6px;background:#9fb0ff}
+input[type=range]{width:100%;height:44px;accent-color:var(--blue)}
+.out{display:flex;gap:16px;align-items:center}
+.led{width:46px;height:46px;border-radius:50%;background:#3a3f66;flex:none}
+.led.slow{animation:am .8s steps(1) infinite}.led.fast{animation:bl .18s steps(1) infinite}
+@keyframes bl{0%{background:#ff3b4e;box-shadow:0 0 18px #ff3b4e}50%{background:#3a3f66;box-shadow:none}}
+@keyframes am{0%{background:#f5a300;box-shadow:0 0 18px #f5a300}50%{background:#3a3f66;box-shadow:none}}
+.state{font:700 24px "Space Grotesk",sans-serif}
+.helmet svg{width:100%;height:auto;display:block;color:var(--ink)}
+ol.tips{padding-left:22px;margin:0}ol.tips li{margin-bottom:8px}
+.warn{border-left:4px solid var(--red);padding:10px 14px;background:light-dark(#fff0f2,#2a1424);border-radius:0 12px 12px 0;margin:12px 0}
+.shots{display:grid;gap:10px;counter-reset:s}
+.shots div{background:var(--card);border-radius:14px;padding:12px 16px}
+footer{color:var(--soft);font-size:14px}
+@media(prefers-reduced-motion:reduce){.led.slow{animation:none;background:var(--amber)}.led.fast{animation:none;background:var(--red)}.road .car,.wire{transition:none}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--soft);font-size:13px}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band">
+ <div class="wrap">
+  <h1>Build the Bike360 helmet unit</h1>
+  <p>Four wires to the sensor, two to the buzzer, one USB cable. About 20 minutes on a desk, then it rides on the back of your helmet.</p>
+  <div class="scroll"><nav>
+   <a href="#wire">Wire it</a><a href="#parts">Parts</a><a href="#flash">Flash and test</a><a href="#zones">What it does</a><a href="#mount">Mount on the helmet</a><a href="#connect">Connect to QNX</a><a href="#film">Film it</a><a href="#fix">If it misbehaves</a>
+  </nav></div>
+ </div>
+</header>
+
+<section class="band" id="wire">
+ <div class="wrap hero">
+  <figure class="diagram">
+   <svg id="board" viewBox="0 0 720 420" role="img" aria-label="Wiring: HC-SR04 VCC to 5V, GND to GND, TRIG to D9, ECHO to D10; buzzer plus to D8 and minus to GND.">
+    <defs>
+     <radialGradient id="tx" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#f4f5fa"/><stop offset="1" stop-color="#9aa0b8"/></radialGradient>
+     <linearGradient id="pcb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b8f99"/><stop offset="1" stop-color="#0f6f78"/></linearGradient>
+    </defs>
+    <!-- Arduino Uno -->
+    <rect x="30" y="172" width="372" height="210" rx="14" fill="url(#pcb)"/>
+    <rect x="14" y="214" width="56" height="46" rx="6" fill="#c7cad6"/><rect x="14" y="214" width="56" height="10" rx="4" fill="#e9ebf2"/>
+    <rect x="20" y="300" width="44" height="40" rx="6" fill="#23252f"/>
+    <rect x="200" y="250" width="150" height="40" rx="4" fill="#23252f"/>
+    <text x="275" y="275" fill="#c9ccd8" font-size="13" text-anchor="middle" font-family="Inter,sans-serif">ATmega328P</text>
+    <text x="110" y="300" fill="#ffffff" font-size="22" font-weight="700" font-family="Space Grotesk,sans-serif">UNO</text>
+    <circle cx="160" cy="210" r="5" fill="#ffd34d"/><text x="170" y="214" fill="#e8fbff" font-size="11" font-family="Inter,sans-serif">L (D13)</text>
+    <rect x="70" y="176" width="320" height="14" rx="3" fill="#15171f"/>
+    <rect x="110" y="364" width="250" height="14" rx="3" fill="#15171f"/>
+    <g id="toppins" font-family="Inter,sans-serif" font-size="10" fill="#e8fbff" text-anchor="middle"></g>
+    <g id="botpins" font-family="Inter,sans-serif" font-size="10" fill="#e8fbff" text-anchor="middle"></g>
+    <text x="42" y="210" fill="#12163a" font-size="11" font-family="Inter,sans-serif" font-weight="600">USB</text>
+
+    <!-- HC-SR04 -->
+    <rect x="470" y="18" width="226" height="112" rx="10" fill="#1d55c9"/>
+    <circle cx="532" cy="70" r="40" fill="url(#tx)"/><circle cx="532" cy="70" r="26" fill="#3b3f52"/><circle cx="532" cy="70" r="20" fill="#575c73"/>
+    <circle cx="636" cy="70" r="40" fill="url(#tx)"/><circle cx="636" cy="70" r="26" fill="#3b3f52"/><circle cx="636" cy="70" r="20" fill="#575c73"/>
+    <text x="584" y="122" fill="#fff" font-size="11" text-anchor="middle" font-family="Inter,sans-serif" font-weight="600">HC-SR04</text>
+    <g fill="#d8dbe6"><rect x="542" y="130" width="6" height="20"/><rect x="565" y="130" width="6" height="20"/><rect x="588" y="130" width="6" height="20"/><rect x="611" y="130" width="6" height="20"/></g>
+    <g font-family="Inter,sans-serif" font-size="10" fill="currentColor" text-anchor="middle"><text x="545" y="12">VCC</text><text x="568" y="12">TRIG</text><text x="591" y="12">ECHO</text><text x="614" y="12">GND</text></g>
+    <g stroke="currentColor" stroke-opacity=".35" stroke-width="1"><line x1="545" y1="15" x2="545" y2="18"/><line x1="568" y1="15" x2="568" y2="18"/><line x1="591" y1="15" x2="591" y2="18"/><line x1="614" y1="15" x2="614" y2="18"/></g>
+
+    <!-- buzzer -->
+    <circle cx="600" cy="300" r="42" fill="#1c1d24"/><circle cx="600" cy="300" r="7" fill="#3a3c48"/>
+    <text x="600" y="246" fill="currentColor" font-size="12" text-anchor="middle" font-family="Inter,sans-serif" font-weight="600">active buzzer</text>
+    <g fill="#d8dbe6"><rect x="582" y="342" width="5" height="28"/><rect x="613" y="342" width="5" height="22"/></g>
+    <text x="572" y="360" fill="currentColor" font-size="13" font-weight="700" font-family="Inter,sans-serif">+</text>
+    <text x="624" y="360" fill="currentColor" font-size="13" font-weight="700" font-family="Inter,sans-serif">−</text>
+
+    <!-- wires -->
+    <g fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+     <path class="wire w1" stroke="#e5383b" d="M171 378 V400 H8 V146 H545 V150"/>
+     <path class="wire w1" stroke="var(--wire-gnd)" d="M131 176 V156 H614 V150"/>
+     <path class="wire w2" stroke="#f2c200" d="M216 176 V172 H568 V150"/>
+     <path class="wire w3" stroke="#1fae5b" d="M199 176 V164 H591 V150"/>
+     <path class="wire w4" stroke="#ff7a1a" d="M233 176 V180 H450 V395 H584 V370"/>
+     <path class="wire w4" stroke="var(--wire-gnd)" d="M188 378 V410 H615 V364"/>
+    </g>
+    <g font-family="Inter,sans-serif" font-size="12" font-weight="600">
+     <text class="wire w1" x="20" y="140" fill="#e5383b">5V → VCC</text>
+     <text class="wire w2" x="380" y="168" fill="currentColor">TRIG → D9</text>
+     <text class="wire w3" x="300" y="160" fill="currentColor">ECHO → D10</text>
+     <text class="wire w4" x="458" y="230" fill="#ff7a1a">+ → D8</text>
+     <text class="wire w4" x="460" y="406" fill="currentColor">− → GND</text>
+    </g>
+   </svg>
+   <figcaption>Tap a step to highlight its wires. Pin labels match an Arduino Uno; a Nano has the same D8, D9, D10, 5V and GND labels.</figcaption>
+  </figure>
+  <div>
+   <h2>Wire it</h2>
+   <div class="steps" id="steps"></div>
+   <p class="done" id="progress"></p>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="parts">
+ <div class="wrap grid2">
+  <div class="card">
+   <h2>Parts</h2>
+   <ul class="check" id="partlist"></ul>
+  </div>
+  <div class="card">
+   <h2>Pin map</h2>
+   <table class="stack">
+    <thead><tr><th>From</th><th>To Arduino</th><th>Wire</th></tr></thead>
+    <tbody>
+     <tr><td>HC-SR04 VCC</td><td>5V</td><td><span class="sw" style="background:#e5383b"></span>red</td></tr>
+     <tr><td>HC-SR04 GND</td><td>GND (top row)</td><td><span class="sw" style="background:#1d1f2e"></span>black</td></tr>
+     <tr><td>HC-SR04 TRIG</td><td>D9</td><td><span class="sw" style="background:#f2c200"></span>yellow</td></tr>
+     <tr><td>HC-SR04 ECHO</td><td>D10</td><td><span class="sw" style="background:#1fae5b"></span>green</td></tr>
+     <tr><td>Buzzer +</td><td>D8</td><td><span class="sw" style="background:#ff7a1a"></span>orange</td></tr>
+     <tr><td>Buzzer −</td><td>GND (bottom row)</td><td><span class="sw" style="background:#1d1f2e"></span>black</td></tr>
+     <tr><td>Extra LED (optional)</td><td>D12, through 220 Ω, short leg to GND</td><td>any</td></tr>
+    </tbody>
+   </table>
+   <p class="done">Wire colours are only a suggestion; any colour works. The buzzer's + leg is the longer one, or the one marked +.</p>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="flash">
+ <div class="wrap grid2">
+  <div>
+   <h2>Flash and test on the desk</h2>
+   <p>Plug the Arduino into the computer with USB. On power-up it gives one short chirp. Find its port, then compile and upload. Use <code>arduino:avr:nano</code> instead of <code>uno</code> for a Nano.</p>
+   <div class="cmd"><button type="button">Copy</button><pre><code>arduino-cli board list</code></pre></div>
+   <div class="cmd"><button type="button">Copy</button><pre><code>arduino-cli compile --fqbn arduino:avr:uno arduino/bike360_sonar
+arduino-cli upload -p /dev/cu.usbmodemXXXX --fqbn arduino:avr:uno arduino/bike360_sonar</code></pre></div>
+   <p>Replace <code>/dev/cu.usbmodemXXXX</code> with the port from <code>board list</code>. Run both from the repository folder.</p>
+  </div>
+  <div class="card">
+   <h3>Bench test, 2 minutes</h3>
+   <ol class="tips">
+    <li>Start the monitor against the board (next box under <a href="#connect">Connect to QNX</a>), and open the dashboard.</li>
+    <li>Point the sensor at an open room. Dashboard says clear, board is silent.</li>
+    <li>Walk your hand from 3 m toward it. At 3 m the LED starts blinking slowly. Under 1.5 m the buzzer beeps fast.</li>
+    <li>Pull your hand away past 1.8 m. Beeping stops.</li>
+    <li>Kill the dashboard from its System tab while your hand is close. The buzzer must keep beeping.</li>
+    <li>Stop the monitor. Within 0.7 s the board switches to a double blink and chirp on its own: it never goes silently dead.</li>
+   </ol>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="zones">
+ <div class="wrap">
+  <h2>What the alarm does at each distance</h2>
+  <div class="sim">
+   <div>
+    <div class="road" id="road">
+     <span class="tick" style="left:33.3%"></span><span class="tick" style="left:66.6%"></span>
+     <span class="rider">you</span>
+     <span class="car" id="car"></span>
+     <i style="left:12px">alert under 1.5 m</i><i style="left:calc(33.3% + 10px)">caution 1.5 to 3 m</i><i style="left:calc(66.6% + 10px)">clear</i>
+    </div>
+    <label for="dist" class="done">Distance of the car behind you: <b id="dval">2.4 m</b></label>
+    <input type="range" id="dist" min="0.2" max="4.5" step="0.1" value="2.4">
+   </div>
+   <div class="card out">
+    <div class="led" id="led" aria-hidden="true"></div>
+    <div><div class="state" id="st">Caution</div><div id="sd" class="done">LED blinks slowly. No sound.</div></div>
+   </div>
+  </div>
+  <p class="done">Thresholds come from the detector defaults: alert under 1.5 m, released above 1.8 m, caution under 3 m. The sensor reads up to about 4.5 m.</p>
+ </div>
+</section>
+
+<section class="band" id="mount">
+ <div class="wrap grid2">
+  <figure class="card helmet">
+   <svg viewBox="0 0 520 360" role="img" aria-label="Side view: the sensor sits on the back of the helmet facing straight back, the Arduino sits above it, the buzzer by the ear, and the USB cable runs down the back.">
+    <defs><linearGradient id="hel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4d67ff"/><stop offset="1" stop-color="#2f4cff"/></linearGradient></defs>
+    <path d="M300 150 L510 95 L510 235 Z" fill="#2f4cff" opacity=".12"/>
+    <text x="440" y="170" font-size="13" fill="currentColor" font-family="Inter,sans-serif" text-anchor="middle">sensing cone</text>
+    <text x="440" y="188" font-size="12" fill="currentColor" opacity=".7" font-family="Inter,sans-serif" text-anchor="middle">about 15°, up to 4 m</text>
+    <ellipse cx="200" cy="350" rx="150" ry="8" fill="currentColor" opacity=".08"/>
+    <path d="M150 340 C150 290 160 250 200 235 C240 250 250 290 250 340 Z" fill="#7c86b8"/>
+    <ellipse cx="200" cy="190" rx="62" ry="70" fill="#f0c9a8"/>
+    <path d="M118 175 C118 100 170 70 215 72 C270 74 300 115 300 160 C300 172 292 178 280 178 L132 186 C124 186 118 182 118 175 Z" fill="url(#hel)"/>
+    <path d="M160 92 C190 80 235 80 262 96" stroke="#ffffff66" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <rect x="276" y="138" width="22" height="40" rx="4" fill="#1d55c9"/>
+    <circle cx="300" cy="148" r="8" fill="#c7cad6"/><circle cx="300" cy="168" r="8" fill="#c7cad6"/>
+    <rect x="228" y="92" width="52" height="34" rx="6" fill="#0f6f78" transform="rotate(28 254 109)"/>
+    <circle cx="214" cy="200" r="9" fill="#1c1d24"/>
+    <path d="M280 182 C300 230 280 270 300 330" stroke="#2b2d3a" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <g font-family="Inter,sans-serif" font-size="13" font-weight="600" fill="currentColor">
+     <text x="300" y="128">sensor, facing back</text>
+     <text x="196" y="56">Arduino in a small box</text>
+     <line x1="250" y1="62" x2="254" y2="92" stroke="currentColor" stroke-width="1.5"/>
+     <text x="40" y="232">buzzer by your ear</text>
+     <line x1="150" y1="226" x2="204" y2="204" stroke="currentColor" stroke-width="1.5"/>
+     <text x="310" y="300">USB cable down your back</text>
+     <text x="310" y="317" font-weight="400" opacity=".75">to the laptop or PC</text>
+    </g>
+   </svg>
+   <figcaption>Sensor level or a few degrees down, so it sees the front of a car rather than its roof.</figcaption>
+  </figure>
+  <div>
+   <h2>Mount it on the helmet</h2>
+   <ol class="tips">
+    <li><b>Sensor on the back, pointing straight back.</b> Zip-tie or Velcro it to the rear vents. The two round transducers face behind you, level with the ground or tilted a few degrees down.</li>
+    <li><b>Keep the cone clear.</b> Nothing of yours in front of the sensor: no hair tie, strap or backpack edge. Anything within 3 cm is ignored, but a strap at 20 cm reads as a car.</li>
+    <li><b>Arduino above or beside it.</b> Use a small box, a pouch or foam with tape so the pins can't short on the vents. Use female-to-male jumpers, and tape the connectors so they don't pull out when you turn your head.</li>
+    <li><b>Buzzer by your ear.</b> Run its two wires along the strap and tape it near your ear. Helmet-mounted, it is loud to you and quiet for everyone else.</li>
+    <li><b>Cable down your back.</b> Clip the USB cable to the helmet strap with slack, so turning your head never yanks the Arduino. Use a 2 to 3 m cable for filming.</li>
+    <li><b>Check the aim.</b> Have someone walk up behind you, or walk backward toward a wall. Caution should start around 3 m and the alert under 1.5 m.</li>
+   </ol>
+   <p class="warn">For the demo, stay tethered and indoors or standing still. Don't ride with a USB cable to a laptop. A wireless, battery-powered version is the next build, not this one.</p>
+   <p class="done">No helmet? A cap with the sensor clipped to the back works the same for filming.</p>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="connect">
+ <div class="wrap grid2">
+  <div class="card">
+   <h3>Board on the Mac (works today)</h3>
+   <p>The bridge forwards the board's frames to the QNX VM through the tunnel, and sends the alarm state back to the buzzer.</p>
+   <div class="cmd"><button type="button">Copy</button><pre><code>python3 tools/sonar_bridge.py /dev/cu.usbmodemXXXX 127.0.0.1:17000</code></pre></div>
+   <p>Or run the safety core on the Mac itself, straight off the serial port:</p>
+   <div class="cmd"><button type="button">Copy</button><pre><code>./qnx/build/bike360 run --serial /dev/cu.usbmodemXXXX --web web/index.html --isolate 1</code></pre></div>
+  </div>
+  <div class="card">
+   <h3>Board on the PC (QNX owns the sensor)</h3>
+   <p>With usbipd-win installed on Windows, the board passes into WSL and then into the QNX VM as a second serial port. QNX's own serial driver reads it, with no Mac and no tunnel in the alarm path.</p>
+   <p class="done">Needs one install with an admin prompt on Windows. Ask Claude to set it up when the board is plugged in.</p>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="film">
+ <div class="wrap">
+  <h2>Shots to film</h2>
+  <div class="shots" id="shots"></div>
+ </div>
+</section>
+
+<section class="band" id="fix">
+ <div class="wrap">
+  <h2>If it misbehaves</h2>
+  <table class="stack">
+   <thead><tr><th>What you see</th><th>Likely cause</th><th>Fix</th></tr></thead>
+   <tbody id="fixes"></tbody>
+  </table>
+ </div>
+</section>
+
+<footer class="band"><div class="wrap">Matches <code>arduino/bike360_sonar/bike360_sonar.ino</code>: TRIG D9, ECHO D10, buzzer D8, LED D13 and D12, 115200 baud, a reading about 16 times a second.</div></footer>
+
+<script>
+{
+const steps=[
+ {n:"Power the sensor",d:"VCC to 5V, GND to GND",c:"#e5383b",w:"w1"},
+ {n:"TRIG to D9",d:"tells the sensor to ping",c:"#f2c200",w:"w2"},
+ {n:"ECHO to D10",d:"carries the echo time back",c:"#1fae5b",w:"w3"},
+ {n:"Buzzer",d:"+ to D8, − to GND",c:"#ff7a1a",w:"w4"},
+ {n:"USB to the computer",d:"one short chirp means it's alive",c:"#2f4cff",w:""}
+];
+const parts=[
+ ["Arduino Uno or Nano","plus its USB cable; 2 to 3 m is best for filming"],
+ ["HC-SR04 ultrasonic sensor","stands in for the lidar; reads 3 cm to about 4.5 m"],
+ ["Active 5 V buzzer","beeps on its own when powered; a passive one only clicks"],
+ ["6 jumper wires","female-to-male for the sensor pins"],
+ ["Zip ties, Velcro or tape","to hold the sensor and board on the helmet"],
+ ["Helmet or cap",""],
+ ["LED and 220 Ω resistor","optional; the board's own LED on D13 already blinks"]
+];
+const shots=[
+ "Close-up: the wired board on the helmet, the sensor facing back.",
+ "You wearing it, the phone dashboard in the same frame. Someone walks up behind you: dashboard goes amber then red, buzzer beeps.",
+ "The kill shot: tap Crash dashboard on the phone while someone stands close behind. The screen dies, the buzzer keeps beeping, the dashboard comes back.",
+ "The storm: start the CPU storm from the System tab. The alarm still fires on time.",
+ "Pull the USB cable: the dashboard shows sensor lost within 0.3 s. Plug it back in: it recovers."
+];
+const fixes=[
+ ["Always reads clear, no frames","Monitor not running or wrong port","Run arduino-cli board list and use that port in the bridge or monitor"],
+ ["Distance jumps around","Loose ECHO or TRIG wire, or a soft surface","Push the jumpers in fully; test against a wall or a person"],
+ ["Alerts with nobody there","Strap, hair or backpack in the cone","Tilt the sensor so nothing of yours is within 50 cm in front of it"],
+ ["Buzzer only clicks","Passive buzzer","Swap for an active buzzer, or ask Claude to switch the sketch to tone()"],
+ ["Double blink every 2 s","Board isn't hearing the monitor","Start the monitor or the bridge; the board waits 0.7 s, then does this on purpose"],
+ ["Upload fails","Wrong board type, or the port is busy","Use arduino:avr:nano for a Nano (try nano:cpu=atmega328old for clones); stop the bridge first"]
+];
+const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k)||"null");localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
+const done=new Set(store("b360hw-steps")||[]);
+const svg=document.getElementById("board");
+const stepsEl=document.getElementById("steps");
+let focus=-1;
+function renderSteps(){
+ stepsEl.innerHTML=steps.map((s,i)=>`<button type="button" class="step" id="step${i}" aria-pressed="${i===focus}"><span class="dot" style="background:${s.c}">${done.has(i)?"✓":i+1}</span><span><b>${s.n}</b><span>${s.d}</span></span></button>`).join("");
+ document.getElementById("progress").textContent=`${done.size} of ${steps.length} done. Tap a step to highlight it, tap again to mark it done.`;
+ svg.classList.toggle("focus",focus>=0&&!!steps[focus].w);
+ svg.querySelectorAll(".wire").forEach(w=>w.classList.toggle("on",focus>=0&&w.classList.contains(steps[focus].w)));
+}
+stepsEl.addEventListener("click",e=>{
+ const b=e.target.closest(".step");if(!b)return;
+ const i=+b.id.slice(4);
+ if(focus===i){done.has(i)?done.delete(i):done.add(i);store("b360hw-steps",[...done]);focus=done.has(i)&&i<steps.length-1?i+1:i}else focus=i;
+ renderSteps();
+});
+const top=[["SCL",80],["SDA",97],["AREF",114],["GND",131],["13",148],["12",165],["11",182],["10",199],["9",216],["8",233],["7",262],["6",279],["5",296],["4",313],["3",330],["2",347],["1",364],["0",381]];
+const bot=[["IOREF",120],["RST",137],["3V3",154],["5V",171],["GND",188],["GND",205],["VIN",222],["A0",255],["A1",272],["A2",289],["A3",306],["A4",323],["A5",340]];
+const hl=["GND","10","9","8","5V"];
+document.getElementById("toppins").innerHTML=top.map(([t,x])=>`<rect x="${x-3}" y="180" width="6" height="6" fill="#c9a227"/><text x="${x}" y="200" font-weight="${hl.includes(t)?700:400}">${t}</text>`).join("");
+document.getElementById("botpins").innerHTML=bot.map(([t,x])=>`<rect x="${x-3}" y="368" width="6" height="6" fill="#c9a227"/><text x="${x}" y="360" font-weight="${hl.includes(t)?700:400}">${t}</text>`).join("");
+const pd=store("b360hw-parts")||[];
+document.getElementById("partlist").innerHTML=parts.map(([n,d],i)=>`<li><label><input type="checkbox" id="part${i}" ${pd.includes(i)?"checked":""}><span>${n}${d?`<small>${d}</small>`:""}</span></label></li>`).join("");
+document.getElementById("partlist").addEventListener("change",()=>{store("b360hw-parts",parts.map((_,i)=>i).filter(i=>document.getElementById("part"+i).checked))});
+document.getElementById("shots").innerHTML=shots.map((s,i)=>`<div><b>Shot ${i+1}.</b> ${s}</div>`).join("");
+document.getElementById("fixes").innerHTML=fixes.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join("")}</tr>`).join("");
+document.querySelectorAll(".cmd button").forEach(b=>b.addEventListener("click",async()=>{
+ try{await navigator.clipboard.writeText(b.nextElementSibling.textContent);b.textContent="Copied"}catch(e){b.textContent="Select and copy"}
+ setTimeout(()=>b.textContent="Copy",1500);
+}));
+const dist=document.getElementById("dist"),car=document.getElementById("car"),led=document.getElementById("led");
+let alerting=false;
+function sim(){
+ const d=+dist.value;
+ if(d<1.5)alerting=true;else if(d>1.8)alerting=false;
+ document.getElementById("dval").textContent=d.toFixed(1)+" m";
+ car.style.left=`calc(${(d/4.5)*100}% - ${(d/4.5)*64}px)`;
+ const [s,t,c]=alerting?["Alert","Buzzer beeps fast, LED flashes. The dashboard turns red.","fast"]:d<3?["Caution","LED blinks slowly. No sound. The dashboard shows amber.","slow"]:["Clear","Silent. The dashboard shows the distance in blue.",""];
+ document.getElementById("st").textContent=s;document.getElementById("sd").textContent=t;led.className="led "+c;
+}
+dist.addEventListener("input",sim);
+renderSteps();sim();
+}
+</script>
+</body>
+</html>

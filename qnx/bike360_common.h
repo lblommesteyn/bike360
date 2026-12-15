@@ -30,5 +30,6 @@ int b360_isolate_enabled(void);
 int b360_safety_cpu(void);
 int b360_pin_safety(const char *who);
 int b360_pin_others(const char *who);
+int b360_unpin(const char *who);
 int b360_set_sporadic(int prio, int low_prio, int budget_ms, int period_ms, const char *who);
 #endif

@@ -67,7 +67,17 @@ CLEAR, CAUTION (under 3 m), ALERT (under 1.5 m for 2 readings, released after 3 
 
 ## Chaos test
 
-`tools/chaos_test.py <dashboard-url>` crashes the dashboard, freezes it, and runs a CPU storm on every core, then checks that the safety core never restarted, a close pass was still detected during the storm, and the safety-loop delay stayed bounded. Result on the QNX VM: 8/8 checks, crash recovery 331 ms, worst storm loop delay 2.75 ms, close pass caught mid-storm at 0.62 m. CI runs the same test on every push against the simulated sensor (`tools/system_test.sh`).
+`tools/chaos_test.py <dashboard-url>` crashes the dashboard, freezes it, runs a CPU storm on every core, then kills the safety core itself with `kill -9` (`--kills N`). It checks that the safety core never restarted during the first three, a close pass was still detected during the storm, the safety-loop delay stayed bounded, and every killed safety core was re-armed. Result on the QNX VM: 10/10 checks; dashboard back 295 ms after a crash; worst storm loop delay 1.11 ms; close pass caught mid-storm at 0.73 m; 100 of 100 safety-core kills re-armed in 14.3 ms p50, 23.5 ms max. CI runs the same test on every push against the simulated sensor (`tools/system_test.sh`).
+
+`tools/isolation_ab.py <dashboard-url>` runs the same storm three times, restarting the safety core with core isolation + `SCHED_FIFO`, `SCHED_FIFO` only, and neither:
+
+| Configuration | p99 tick lateness | Worst | Ticks more than 10 ms late |
+|---|---:|---:|---:|
+| Core isolation + `SCHED_FIFO` 40 | 0.2 ms or less | 2.09 ms | 0 of 2,002 |
+| `SCHED_FIFO` 40 only | 1 ms or less | 1.88 ms | 0 of 2,001 |
+| Neither | 20 ms or less | 143 ms | 534 of 1,345 (about 650 more never ran) |
+
+Raw results are in `docs/results/`. The hardware build guide is `docs/hardware/index.html`.
 
 ## Chaos panel
 

@@ -133,19 +133,25 @@ static size_t state_json(char *o, size_t cap) {
     PUT("]},\"safety\":{\"alive\":%s,\"pid\":%d,\"uptime_s\":%.1f,\"heartbeat_age_ms\":%.0f,\"sched_fifo\":%s,"
         "\"priority\":%d,\"frames\":%llu,\"crc_errors\":%llu,\"invalid_frames\":%llu,\"link_drops\":%llu,"
         "\"proc_us_last\":%.1f,\"proc_us_max\":%.1f,\"loop_late_last_ms\":%.2f,\"loop_late_max_ms\":%.2f,\"loop_late_max_load_ms\":%.2f,"
-        "\"armed_since_boot_s\":%.3f,\"source\":\"%s\"},",
+        "\"armed_since_boot_s\":%.3f,\"load_ticks\":%u,\"load_missed\":%u,\"load_late_hist\":[%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u],"
+        "\"source\":\"%s\"},",
         alive ? "true" : "false", (int)s.pid, s.started_ms > 0 ? (t - s.started_ms) / 1000.0 : 0, hb_age,
         s.sched_fifo ? "true" : "false", s.priority, (unsigned long long)s.frames, (unsigned long long)s.crc_errors,
         (unsigned long long)s.invalid_frames, (unsigned long long)s.link_drops, s.proc_us_last, s.proc_us_max,
-        s.loop_late_last_ms, s.loop_late_max_ms, s.loop_late_max_load_ms, s.armed_ms / 1000.0, s.source);
+        s.loop_late_last_ms, s.loop_late_max_ms, s.loop_late_max_load_ms, s.armed_ms / 1000.0,
+        s.load_ticks, s.load_missed, s.load_late_hist[0], s.load_late_hist[1], s.load_late_hist[2], s.load_late_hist[3],
+        s.load_late_hist[4], s.load_late_hist[5], s.load_late_hist[6], s.load_late_hist[7], s.load_late_hist[8],
+        s.load_late_hist[9], s.load_late_hist[10], s.load_late_hist[11], s.source);
     double hog_left = sp.hog_until_ms > t ? (sp.hog_until_ms - t) / 1000.0 : 0;
     PUT("\"super\":{\"uptime_s\":%.1f,\"safety_restarts\":%u,\"dash_restarts\":%u,\"dash_hang_kills\":%u,"
         "\"last_dash_restart_ago_s\":%.1f,\"hog_procs\":%d,\"hog_left_s\":%.1f,\"partitions\":\"%s\",\"os\":\"%s\","
         "\"safety_cpu\":%d,\"dash_budget_pct\":%d,\"ncpus\":%d,\"trace_state\":%d,"
-        "\"dev_pid\":%d,\"dev_clients\":%d,\"dev_reads\":%u},",
+        "\"dev_pid\":%d,\"dev_clients\":%d,\"dev_reads\":%u,\"mode\":%d,\"safety_kills\":%u,"
+        "\"safety_rearm_ms\":%.2f,\"safety_sensor_back_ms\":%.1f},",
         (t - sp.started_ms) / 1000.0, sp.safety_restarts, sp.dash_restarts, sp.dash_hang_kills,
         sp.last_dash_restart_ms > 0 ? (t - sp.last_dash_restart_ms) / 1000.0 : -1.0,
-        sp.hog_procs, hog_left, sp.partitions, sp.os, sp.safety_cpu, sp.dash_budget_pct, sp.ncpus, sp.trace_state, (int)sp.dev_pid, sp.dev_clients, sp.dev_reads);
+        sp.hog_procs, hog_left, sp.partitions, sp.os, sp.safety_cpu, sp.dash_budget_pct, sp.ncpus, sp.trace_state, (int)sp.dev_pid, sp.dev_clients, sp.dev_reads,
+        sp.mode, sp.safety_kills, sp.safety_rearm_ms, sp.safety_sensor_back_ms);
     int clients = 0;
     for (int i = 0; i < MAX_CLIENTS; ++i) clients += cl[i].fd >= 0 && cl[i].sse;
     PUT("\"dash\":{\"pid\":%d,\"uptime_s\":%.1f,\"clients\":%d}}", (int)getpid(),
@@ -196,6 +202,16 @@ static void handle(client *c) {
         if (secs > 60) secs = 60;
         shm->dash.hog_request_until_ms = b360_now_ms() + secs * 1000;
         __atomic_fetch_add(&shm->dash.hog_request_seq, 1, __ATOMIC_SEQ_CST);
+        reply(c, "202 Accepted", "application/json", "{\"ok\":true}", 11);
+    } else if (!strcmp(method, "POST") && !strcmp(path, "/chaos/kill_safety")) {
+        __atomic_fetch_add(&shm->dash.safety_kill_seq, 1, __ATOMIC_SEQ_CST);
+        reply(c, "202 Accepted", "application/json", "{\"ok\":true}", 11);
+    } else if (!strcmp(method, "POST") && !strncmp(path, "/chaos/mode", 11)) {
+        /* A/B runs: full (isolation + SCHED_FIFO), priority (SCHED_FIFO only), none */
+        const char *q = strstr(path, "m=");
+        int m = !q ? 0 : !strncmp(q + 2, "priority", 8) ? 1 : !strncmp(q + 2, "none", 4) ? 2 : 0;
+        shm->dash.mode_request = m;
+        __atomic_fetch_add(&shm->dash.mode_request_seq, 1, __ATOMIC_SEQ_CST);
         reply(c, "202 Accepted", "application/json", "{\"ok\":true}", 11);
     } else if (!strcmp(method, "POST") && !strcmp(path, "/chaos/trace")) {
         /* storm for 5 s with a 3 s kernel trace inside it */
