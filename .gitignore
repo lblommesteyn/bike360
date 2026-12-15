@@ -19,3 +19,7 @@ video/public/vo/*.wav
 video/public/vo/
 video/public/audio/
 video/public/user/
+
+# iOS build products (regenerate with xcodegen)
+ios/build/
+ios/Bike360.xcodeproj/

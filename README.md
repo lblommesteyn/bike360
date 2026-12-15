@@ -83,6 +83,14 @@ The HC-SR04 stands in for a 360 degree lidar: the sketch (`arduino/bike360_sonar
 
 For the demo, QNX runs in a VM; our Raspberry Pi got soaked in the Toronto rain. The same code already cross-compiles for QNX on ARM64 (`qcc -Vgcc_ntoaarch64le`), so the Pi on the helmet is the next step. Step-by-step wiring, flashing and mounting: [`docs/hardware/index.html`](docs/hardware/index.html) (download and open it in a browser).
 
+## iPhone app
+
+A native SwiftUI companion (`ios/`) on the same live QNX stream: radar, logged passes, and a QNX screen showing the sandbox, the pulse-driven tick and the push latency. Crash the dashboard from it and it confirms the safety core never stopped.
+
+| iPhone app (live QNX data) | Dashboard crash, alarm untouched | Real sensor and buzzer |
+|---|---|---|
+| ![iPhone app](docs/img/ios-app.gif) | ![Dashboard crash](docs/img/dashboard-crash.gif) | ![Real hardware](docs/img/real-hardware.gif) |
+
 ## Quick start
 
 **No QNX, no hardware** (any Linux or macOS machine):
@@ -134,6 +142,7 @@ CLEAR; CAUTION under 3 m; ALERT under 1.5 m for 2 readings, released after 3 rea
 | `docs/hardware/` | Hardware build guide. |
 | `docs/submission/` | Devpost text, tutorial, video script. |
 | `video/` | The demo video as code (Remotion), including the original score and sound effects (`video/audio/mix.py`). |
+| `ios/` | SwiftUI iPhone app on the live QNX stream ([demo](docs/media/ios-app-demo.mp4)). |
 | `bike360/`, `tests/`, `viewer/` | The earlier Python lidar research prototype this grew from: [`docs/prototype.md`](docs/prototype.md). |
 
 ## License

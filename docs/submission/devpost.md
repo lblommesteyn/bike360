@@ -20,6 +20,20 @@ A ~$30 rear close-pass alarm for cyclists, built like car safety software on QNX
 
 **Where to look in 5 minutes:** `qnx/safety.c` (`pulse_loop`), `qnx/sandbox.c`, `qnx/isolation.c`, `qnx/resmgr.c`, `qnx/qnx-image/`, raw data in `docs/results/`, and the QNX system log of a boot in `docs/results/slog2_boot.txt`.
 
+## Clips
+
+**iPhone app on the live QNX stream** (SwiftUI, `ios/`): the radar during a pass, the logged passes, the QNX screen (sandbox 6 of 6, timer-pulse tick, push latency), then a dashboard crash: the app shows "Dashboard restarted in 0.4 s. Safety core never stopped." [Full 47 s recording](https://raw.githubusercontent.com/lblommesteyn/bike360/main/docs/media/ios-app-demo.mp4)
+
+![iPhone app on live QNX data](https://raw.githubusercontent.com/lblommesteyn/bike360/main/docs/img/ios-app.gif)
+
+**Dashboard crash on QNX:** the dashboard process dies and is back in 0.3 s; the alarm card stays live.
+
+![Dashboard crash and recovery](https://raw.githubusercontent.com/lblommesteyn/bike360/main/docs/img/dashboard-crash.gif)
+
+**The real sensor and buzzer**, driven by the QNX safety core (sound in the demo video):
+
+![Real hardware](https://raw.githubusercontent.com/lblommesteyn/bike360/main/docs/img/real-hardware.gif)
+
 ## Inspiration
 
 I ride Toronto's bike share all the time, next to delivery riders who are on the road all day, and the car that worries me is the one behind me. A Western University review of 131 Ontario cycling deaths found that in **43% of the crashes involving a motor vehicle, the cyclist was struck from behind** ([CBC](https://www.cbc.ca/amp/1.4587054), [Western News](https://news.westernu.ca/?p=27667)). Ontario has required drivers to leave **1 m when passing a cyclist** since 2015, but a close pass leaves no evidence, so the law is hard to enforce ([CBC, 2015](https://amp.cbc.ca/lite/story/1.3102128)).
@@ -29,7 +43,7 @@ I wanted to see how cheaply a bike could get a rear warning that you can actuall
 ## What it does
 
 - **Rear radar.** A sensor on the back of the helmet or bike reads distance about 16 times a second. A detector tracks the closing speed of anything behind the rider, raises a caution at 3 m and an alarm at 1.5 m, and drives a buzzer on the helmet.
-- **Phone app.** A live 3D view of the road behind you: the approaching car, its distance and how fast it's closing. On a close pass the whole card turns red so it reads at a glance.
+- **Phone app.** A live 3D view of the road behind you: the approaching car, its distance and how fast it's closing. On a close pass the whole card turns red so it reads at a glance. There's also a native SwiftUI iPhone app on the same stream, with haptics and a QNX screen.
 - **Evidence.** Every pass under 1.5 m is logged with minimum distance, closing speed and duration, and one tap shares a ride report that cites the 1 m law. (A companion tool, `tools/clip_recorder.py`, can save a labelled video clip per pass from a camera on the host; it runs outside the QNX system.)
 - **Mixed criticality you can test.** The System screen lets you crash the dashboard, freeze it, start a CPU storm or record a kernel trace, while the alarm keeps working.
 - **Honest failure.** If the sensor goes quiet the app shows "Sensor lost", never "Clear", and the board signals on its own if QNX stops answering.

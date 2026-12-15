@@ -1,0 +1,27 @@
+name: Bike360
+options:
+  bundleIdPrefix: com.lblommesteyn
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  Bike360:
+    type: application
+    platform: iOS
+    sources: [Bike360]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.lblommesteyn.bike360
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Bike360
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: Bike360 connects to the QNX safety core on your local network.
+        CODE_SIGNING_ALLOWED: NO
+    info:
+      path: Bike360/Info.plist
+      properties:
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+          NSAllowsLocalNetworking: true
