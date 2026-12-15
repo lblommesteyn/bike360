@@ -16,3 +16,6 @@ video/out/
 video/public/footage/
 video/public/user/
 video/public/vo/*.wav
+video/public/vo/
+video/public/audio/
+video/public/user/

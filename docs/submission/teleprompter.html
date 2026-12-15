@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bike360 narration</title>
+<meta name="claude:search" content="A teleprompter for recording the Bike360 demo video narration: one line at a time in large type, with the scene name, a target length and next and back buttons. Arrow keys or taps move between the 13 lines.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:#0c0f2a;color:#fff;font:18px/1.4 Inter,system-ui,sans-serif;display:flex;flex-direction:column}
+header{display:flex;justify-content:space-between;align-items:center;padding:14px max(16px,4vw);color:#a9b2ea;font-size:16px;gap:12px;flex-wrap:wrap}
+header b{color:#fff}
+.bar{height:6px;background:#1c2160}.bar i{display:block;height:100%;background:#5c78ff;transition:width .2s}
+main{flex:1;display:flex;flex-direction:column;justify-content:center;padding:20px max(16px,6vw)}
+.scene{color:#8fa2ff;font-weight:600;font-size:18px;margin-bottom:14px}
+.line{font-size:clamp(28px,5.4vw,54px);line-height:1.28;font-weight:600;max-width:30ch}
+.time{margin-top:18px;color:#a9b2ea;font-size:17px}
+.next{margin-top:26px;color:#5d6390;font-size:17px;max-width:60ch}
+nav{display:flex;gap:12px;padding:16px max(16px,4vw) max(16px,env(safe-area-inset-bottom))}
+button{flex:1;min-height:58px;border:0;border-radius:16px;font:700 18px Inter,sans-serif;cursor:pointer}
+#back{background:#1c2160;color:#fff;flex:0 0 32%}#fwd{background:#2f4cff;color:#fff}
+button:focus-visible{outline:3px solid #9fb0ff;outline-offset:2px}
+</style>
+</head>
+<body>
+<header><span>Bike360 narration · one Voice Memo per line, name it after the scene</span><span id="pos"></span></header>
+<div class="bar"><i id="bar"></i></div>
+<main>
+ <div class="scene" id="scene"></div>
+ <div class="line" id="line"></div>
+ <div class="time" id="time"></div>
+ <div class="next" id="next"></div>
+</main>
+<nav><button id="back" type="button">Back</button><button id="fwd" type="button">Next line</button></nav>
+<script>
+{
+const L=[
+["hook",15,"I ride Toronto's bike share all the time, and I share the road with delivery riders all day. So I wanted to see how cheaply a bike could warn you about the car behind you. In Ontario, almost half of cyclist deaths involving a car were hit from behind."],
+["title",8,"This is Bike360: a rear radar for your bike, built like car safety software, on QNX."],
+["build",14,"The build: a distance sensor on the back of my helmet, an Arduino and a buzzer on top, and a Raspberry Pi to run QNX right on the helmet. The Pi got soaked in the Toronto rain, so today QNX runs in a VM."],
+["hand clip",5,"Real sensor, real buzzer. QNX makes the call."],
+["radar",13,"My phone shows what's behind me. Amber under three metres, red under one and a half. The alarm decision takes under a fifth of a millisecond."],
+["arch",13,"Here's the trick: two worlds on one system. The safety core owns the sensor and the buzzer, alone on its own CPU. Everything else, including this dashboard, is allowed to fail."],
+["crash",16,"So let's make it fail. Crash the dashboard: it's back in a third of a second, and the safety core never noticed. Freeze it: the supervisor kills it and starts a fresh one."],
+["storm",12,"Now burn every CPU with eight runaway processes. A car still passes at under a metre, and the alarm fires on time."],
+["ab",13,"Same storm with QNX's protections switched off: over five hundred missed deadlines, and delays of a hundred and forty milliseconds. With them on: zero."],
+["trace",13,"And this is a real QNX kernel trace. CPUs zero to two are flat out. CPU three runs only the safety core, which gets the processor within eleven microseconds."],
+["kill",10,"We even killed the safety core itself, a hundred times. It came back every time, in about fourteen milliseconds."],
+["boot",13,"It lives in the QNX boot image, so the alarm is armed under a second after the kernel starts. And any app can subscribe to it through slash dev slash bike360."],
+["outro",9,"Bike360. The alarm that keeps working when everything else fails. Open source, on GitHub."]
+];
+let i=0;try{i=+localStorage.getItem("b360tp")||0}catch(e){}
+const $=id=>document.getElementById(id);
+function show(){
+ i=Math.max(0,Math.min(L.length-1,i));
+ const [s,t,x]=L[i];
+ $("scene").textContent=`Scene: ${s}`;$("line").textContent=x;$("time").textContent=`Fits in ${t} s. Read it relaxed, about ${Math.max(3,t-2)} s.`;
+ $("next").textContent=i<L.length-1?`Next: ${L[i+1][2]}`:"Last line. AirDrop the memos to the Mac when done.";
+ $("pos").innerHTML="";const b=document.createElement("b");b.textContent=`${i+1}`;$("pos").append(b,` of ${L.length}`);
+ $("bar").style.width=`${(i+1)/L.length*100}%`;$("fwd").textContent=i<L.length-1?"Next line":"Done";
+ try{localStorage.setItem("b360tp",i)}catch(e){}
+}
+$("fwd").addEventListener("click",()=>{i++;show()});
+$("back").addEventListener("click",()=>{i--;show()});
+document.addEventListener("keydown",e=>{if(e.key==="ArrowRight"||e.key===" "){i++;show();e.preventDefault()}if(e.key==="ArrowLeft"){i--;show()}});
+show();
+}
+</script>
+</body>
+</html>

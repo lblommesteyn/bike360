@@ -1,5 +1,7 @@
 # Bike360 demo video: shots and narration
 
+Published: https://youtu.be/47tqxiumK-0
+
 Cut: 2:34, 1080p, built in `video/` (Remotion). Everything is in the cut: footage recorded from the live QNX 8.0 dashboard and console, your helmet photo, and your desk clip of the real sensor and buzzer (its own audio). Only the narration is left. Rules: under 3:00, public on YouTube, no copyrighted music.
 
 ## Narration

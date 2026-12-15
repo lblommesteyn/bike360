@@ -2,6 +2,8 @@
 
 [![ci](https://github.com/lblommesteyn/bike360/actions/workflows/ci.yml/badge.svg)](https://github.com/lblommesteyn/bike360/actions/workflows/ci.yml)
 
+**Demo video (2:47):** https://youtu.be/47tqxiumK-0
+
 **The alarm that can't crash.** A rear close-pass alarm for cyclists, built as a mixed-criticality system on QNX 8.0: a real-time safety core that owns the sensor and the buzzer, isolated from a crashable phone dashboard.
 
 A rear-facing range sensor (an Arduino HC-SR04 standing in for a 360 degree lidar, speaking the D500/LD06 lidar wire format) streams frames to the safety core. It detects close passes and sensor loss, drives the buzzer on the bike, logs every pass as evidence, and publishes its state. Everything else (the 3D phone dashboard, the evidence recorder, any other app) can fail, freeze or hog the CPU without delaying the alarm.

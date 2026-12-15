@@ -1,5 +1,7 @@
 # Bike360: the bike alarm that can't crash
 
+Demo video: https://youtu.be/47tqxiumK-0
+
 **Category:** Automotive & Mobility
 **Repo:** https://github.com/lblommesteyn/bike360
 **Runs on:** QNX SDP 8.0 (QNX Everywhere), x86_64 QEMU target built with `mkqnximage --type=qemu`, toolchain `qcc -Vgcc_ntox86_64` (GCC 12.2)
