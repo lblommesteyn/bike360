@@ -11,11 +11,11 @@ A ~$30 rear close-pass alarm for cyclists, built like car safety software on QNX
 | | |
 |---|---|
 | Dashboard crashed 6 times and frozen once on the real hardware, alarm going | safety core never restarted, alarm never stopped |
-| Dashboard sandbox: unprivileged user, abilities locked, `procnto -P20` | 6 of 6 attacks on the safety core refused by the kernel |
-| Sensor read through QNX's own serial driver (`/dev/ser2`) | frame in to buzzer byte out 92 µs median, 385 µs max |
+| Dashboard sandbox: unprivileged user, abilities locked, procnto -P20 | 6 of 6 attacks on the safety core refused by the kernel |
+| Sensor read through QNX's own serial driver (/dev/ser2) | frame in to buzzer byte out 92 µs median, 385 µs max |
 | CPU storm on every core (kernel trace) | 0.0% of the storm on the safety CPU, worst safety-loop delay 3.4 ms, 0 deadlines missed |
-| `kill -9` the safety core 100 times | 100/100 re-armed, 16 ms median, 34 ms worst |
-| Alarm change to a `/dev/bike360` client waking up (pulse-driven) | 0.32 ms median |
+| kill -9 the safety core 100 times | 100/100 re-armed, 16 ms median, 34 ms worst |
+| Alarm change to a /dev/bike360 client waking up (pulse-driven) | 0.32 ms median |
 | Safety core frozen (alive but silent) | supervisor replaces it in 0.32 s (median), 10 of 10 |
 | Safety core and supervisor both frozen | hardware watchdog resets the machine; alarm live again in 11 s |
 | Armed after kernel start (boot image) | 0.92 s |
@@ -58,10 +58,10 @@ Four processes, started by one binary (`bike360 run`):
 
 | Process | Role | Criticality |
 |---|---|---|
-| Safety core (`qnx/safety.c`) | reads sensor frames, runs the detector, writes the buzzer state back to the board, publishes its state | safety: SCHED_FIFO 40, alone on CPU 3, root but locked down |
-| Dashboard (`qnx/dash.c`) | HTTP and server-sent events for the phone, chaos tools | allowed to fail: uid 1000, abilities locked, 15% CPU budget |
-| `/dev/bike360` (`qnx/resmgr.c`) | resource manager: any app can read or `select()` on the alarm | normal priority |
-| Supervisor (`qnx/super.c`) | restarts anything that dies, kills a frozen dashboard, runs the storm and the kernel trace | |
+| Safety core (qnx/safety.c) | reads sensor frames, runs the detector, writes the buzzer state back to the board, publishes its state | safety: SCHED_FIFO 40, alone on CPU 3, root but locked down |
+| Dashboard (qnx/dash.c) | HTTP and server-sent events for the phone, chaos tools | allowed to fail: uid 1000, abilities locked, 15% CPU budget |
+| /dev/bike360 (qnx/resmgr.c) | resource manager: any app can read or select() on the alarm | normal priority |
+| Supervisor (qnx/super.c) | restarts anything that dies, kills a frozen dashboard, runs the storm and the kernel trace | |
 
 The safety core never waits on anyone. Its state lives in its own shared-memory object that only it can write; everyone else, the dashboard included, maps it read-only, so the kernel rejects any write from outside.
 
@@ -73,19 +73,19 @@ We built this with Claude Code as a coding assistant; the design decisions, the 
 
 | Feature | What it does here | Code |
 |---|---|---|
-| QNX serial driver on the alarm path | The sensor arrives on the VM's second UART; QNX's `devc-ser8250` presents it as `/dev/ser2` and the safety core reads it with `ionotify` pulses. The network stack is not on the alarm path at all. Frame in to buzzer byte out: 92 µs median, 385 µs max | `qnx/qnx-image/runvm.sh`, `ifs_start.custom` |
-| Hardware watchdog | A minimal QNX driver for the (QEMU-emulated) iBASE 700 watchdog: I/O privilege with `ThreadCtl(_NTO_TCTL_IO)` before the lockdown, `mmap_device_io()` and `out8()`. The safety core kicks it on every 10 ms tick. If the safety core hangs, the supervisor replaces it in about 0.32 s; if the supervisor hangs too, 2 s without a kick resets the machine and the boot image re-arms the alarm | `qnx/safety.c`: `wdt_init`, `wdt_kick`; `qnx/super.c` |
-| Memory locking | `mlockall(MCL_CURRENT \| MCL_FUTURE)` plus a prefaulted stack: the alarm path never waits on a page fault | `qnx/safety.c` |
-| QNX system logger | Every process logs to the `slog2` buffer set `bike360`, so `slog2info -b bike360` shows the whole system; the dashboard serves it at `/slog2.txt` | `qnx/main.c`: `b360_log` |
-| Pulse-driven safety core | The safety core is one thread blocked in `MsgReceivePulse()` on a private channel. A `timer_create(SIGEV_PULSE)` kernel timer delivers the 10 ms tick, and `ionotify()` turns "sensor data ready" into pulses on the same channel (events registered with `MsgRegisterEvent`). Pulses carry priority 40, so the kernel runs it the moment either happens | `qnx/safety.c`: `pulse_loop`, `arm` |
-| Least privilege: dashboard sandbox | After setup the dashboard becomes `qnxuser` (uid 1000) and denies and locks the `PRIORITY`, `SIGNAL`, `PATHSPACE`, `MEM_PHYS`, `IO`, `INTERRUPT` and `SETUID` abilities with `procmgr_ability()`. The boot image runs `procnto -P20`, so no unprivileged thread can use a priority above 20. A self-test then attempts six attacks on the safety core; the kernel refuses all six | `qnx/sandbox.c`, `qnx/qnx-image/build-image.sh` |
-| Least privilege: safety core lockdown | The safety core stays root (it needs FIFO 40 and its CPU) but locks away fork, spawn, setuid, pathspace, physical memory, I/O and interrupt abilities after start-up | `qnx/sandbox.c`: `b360_lockdown_safety` |
-| Core isolation (thread runmask) | Safety core runs alone on CPU 3; everything else is pinned to CPUs 0 to 2 | `qnx/isolation.c` via `ThreadCtl(_NTO_TCTL_RUNMASK_GET_AND_SET_INHERIT)` |
-| Sporadic scheduling | Dashboard gets 15 ms of CPU per 100 ms at priority 12, then drops to priority 1 | `qnx/isolation.c`: `b360_set_sporadic` |
-| Boot customization | Safety core is in the boot image (IFS) and starts from the first boot script, before filesystems and networking. Armed 0.92 s after kernel start | `qnx/qnx-image/ifs_files.custom`, `ifs_start.custom` |
-| Resource manager + native message passing | `/dev/bike360`: `cat` it or `select()` on it. The safety core pushes a `MsgSendPulse()` to it on every alarm change (a pulse never blocks the sender); a low-priority helper thread owns the connection, so the safety loop never waits on the resource manager | `qnx/resmgr.c`, `qnx/safety.c`: `notify_send` |
-| Kernel tracing | One button records a 3 s `tracelogger` capture during a CPU storm; the app draws per-CPU lanes from the real kernel events and offers the `.kev` for download | `qnx/super.c`, `tools/kev_timeline.py` |
-| Microkernel isolation | Dashboard crash (SIGSEGV) and freeze are contained to that process; the supervisor replaces it while the safety core keeps running | `qnx/super.c` |
+| QNX serial driver on the alarm path | The sensor arrives on the VM's second UART; QNX's devc-ser8250 presents it as /dev/ser2 and the safety core reads it with ionotify pulses. The network stack is not on the alarm path at all. Frame in to buzzer byte out: 92 µs median, 385 µs max | qnx/qnx-image/runvm.sh, ifs\_start.custom |
+| Hardware watchdog | A minimal QNX driver for the (QEMU-emulated) iBASE 700 watchdog: I/O privilege with ThreadCtl(\_NTO\_TCTL\_IO) before the lockdown, mmap\_device\_io() and out8(). The safety core kicks it on every 10 ms tick. If the safety core hangs, the supervisor replaces it in about 0.32 s; if the supervisor hangs too, 2 s without a kick resets the machine and the boot image re-arms the alarm | qnx/safety.c: wdt\_init, wdt\_kick; qnx/super.c |
+| Memory locking | mlockall(MCL\_CURRENT \| MCL\_FUTURE) plus a prefaulted stack: the alarm path never waits on a page fault | qnx/safety.c |
+| QNX system logger | Every process logs to the slog2 buffer set bike360, so slog2info -b bike360 shows the whole system; the dashboard serves it at /slog2.txt | qnx/main.c: b360\_log |
+| Pulse-driven safety core | The safety core is one thread blocked in MsgReceivePulse() on a private channel. A timer\_create(SIGEV\_PULSE) kernel timer delivers the 10 ms tick, and ionotify() turns "sensor data ready" into pulses on the same channel (events registered with MsgRegisterEvent). Pulses carry priority 40, so the kernel runs it the moment either happens | qnx/safety.c: pulse\_loop, arm |
+| Least privilege: dashboard sandbox | After setup the dashboard becomes qnxuser (uid 1000) and denies and locks the PRIORITY, SIGNAL, PATHSPACE, MEM\_PHYS, IO, INTERRUPT and SETUID abilities with procmgr\_ability(). The boot image runs procnto -P20, so no unprivileged thread can use a priority above 20. A self-test then attempts six attacks on the safety core; the kernel refuses all six | qnx/sandbox.c, qnx/qnx-image/build-image.sh |
+| Least privilege: safety core lockdown | The safety core stays root (it needs FIFO 40 and its CPU) but locks away fork, spawn, setuid, pathspace, physical memory, I/O and interrupt abilities after start-up | qnx/sandbox.c: b360\_lockdown\_safety |
+| Core isolation (thread runmask) | Safety core runs alone on CPU 3; everything else is pinned to CPUs 0 to 2 | qnx/isolation.c via ThreadCtl(\_NTO\_TCTL\_RUNMASK\_GET\_AND\_SET\_INHERIT) |
+| Sporadic scheduling | Dashboard gets 15 ms of CPU per 100 ms at priority 12, then drops to priority 1 | qnx/isolation.c: b360\_set\_sporadic |
+| Boot customization | Safety core is in the boot image (IFS) and starts from the first boot script, before filesystems and networking. Armed 0.92 s after kernel start | qnx/qnx-image/ifs\_files.custom, ifs\_start.custom |
+| Resource manager + native message passing | /dev/bike360: cat it or select() on it. The safety core pushes a MsgSendPulse() to it on every alarm change (a pulse never blocks the sender); a low-priority helper thread owns the connection, so the safety loop never waits on the resource manager | qnx/resmgr.c, qnx/safety.c: notify\_send |
+| Kernel tracing | One button records a 3 s tracelogger capture during a CPU storm; the app draws per-CPU lanes from the real kernel events and offers the .kev for download | qnx/super.c, tools/kev\_timeline.py |
+| Microkernel isolation | Dashboard crash (SIGSEGV) and freeze are contained to that process; the supervisor replaces it while the safety core keeps running | qnx/super.c |
 
 ## Measured results
 
