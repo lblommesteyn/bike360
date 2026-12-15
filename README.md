@@ -18,7 +18,7 @@ A cheap sensor is easy. A warning that keeps working when the app crashes is the
 
 ## How it works
 
-![Two worlds on one QNX system: the safety core alone on CPU 3 with the sensor and buzzer; dashboard, supervisor and everything else on CPUs 0 to 2](docs/img/architecture.jpg)
+![Bike360 system architecture: the alarm path runs from the sensor through QNX's serial driver to the safety core alone on CPU 3 and back to the buzzer; everything else runs on CPUs 0 to 2](docs/img/system-diagram.png)
 
 - **Safety core** (`qnx/safety.c`): the only process on the alarm path. Reads lidar-format frames from the sensor at 16 Hz, runs the close-pass detector, sends the alarm state straight back to the buzzer. `SCHED_FIFO` 40, alone on CPU 3, started from the QNX boot image, driven entirely by kernel pulses.
 - **Dashboard** (`qnx/dash.c`): serves the 3D phone UI over HTTP and server-sent events. Capped at 15% CPU with `SCHED_SPORADIC`, runs as an unprivileged user with its abilities locked. Allowed to fail.

@@ -52,6 +52,8 @@ I wanted to see how cheaply a bike could get a rear warning that you can actuall
 
 ## How we built it
 
+![Bike360 system architecture: the alarm path runs from the sensor through QNX's serial driver to the safety core alone on CPU 3 and back to the buzzer; the dashboard, /dev/bike360 and supervisor run on CPUs 0 to 2](https://raw.githubusercontent.com/lblommesteyn/bike360/main/docs/img/system-diagram.png)
+
 Four processes, started by one binary (`bike360 run`):
 
 | Process | Role | Criticality |
