@@ -129,7 +129,7 @@ footer{color:var(--soft);font-size:14px}
 
     <!-- buzzer -->
     <circle cx="600" cy="300" r="42" fill="#1c1d24"/><circle cx="600" cy="300" r="7" fill="#3a3c48"/>
-    <text x="600" y="246" fill="currentColor" font-size="12" text-anchor="middle" font-family="Inter,sans-serif" font-weight="600">active buzzer</text>
+    <text x="600" y="246" fill="currentColor" font-size="12" text-anchor="middle" font-family="Inter,sans-serif" font-weight="600">buzzer</text>
     <g fill="#d8dbe6"><rect x="582" y="342" width="5" height="28"/><rect x="613" y="342" width="5" height="22"/></g>
     <text x="572" y="360" fill="currentColor" font-size="13" font-weight="700" font-family="Inter,sans-serif">+</text>
     <text x="624" y="360" fill="currentColor" font-size="13" font-weight="700" font-family="Inter,sans-serif">−</text>
@@ -327,7 +327,7 @@ const steps=[
 const parts=[
  ["Arduino Uno or Nano","plus its USB cable; 2 to 3 m is best for filming"],
  ["HC-SR04 ultrasonic sensor","stands in for the lidar; reads 3 cm to about 4.5 m"],
- ["Active 5 V buzzer","beeps on its own when powered; a passive one only clicks"],
+ ["Buzzer, passive or active","the firmware drives it with a 2.7 kHz tone, so either kind is loud"],
  ["6 jumper wires","female-to-male for the sensor pins"],
  ["Zip ties, Velcro or tape","to hold the sensor and board on the helmet"],
  ["Helmet or cap",""],
@@ -344,7 +344,7 @@ const fixes=[
  ["Always reads clear, no frames","Monitor not running or wrong port","Run arduino-cli board list and use that port in the bridge or monitor"],
  ["Distance jumps around","Loose ECHO or TRIG wire, or a soft surface","Push the jumpers in fully; test against a wall or a person"],
  ["Alerts with nobody there","Strap, hair or backpack in the cone","Tilt the sensor so nothing of yours is within 50 cm in front of it"],
- ["Buzzer only clicks","Passive buzzer","Swap for an active buzzer, or ask Claude to switch the sketch to tone()"],
+ ["Buzzer silent","+ and − swapped","Swap the two buzzer wires; reversed does no harm"],
  ["Double blink every 2 s","Board isn't hearing the monitor","Start the monitor or the bridge; the board waits 0.7 s, then does this on purpose"],
  ["Upload fails","Wrong board type, or the port is busy","Use arduino:avr:nano for a Nano (try nano:cpu=atmega328old for clones); stop the bridge first"]
 ];

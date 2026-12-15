@@ -46,7 +46,7 @@ python3 tools/fake_sonar.py                       # prints a pty, e.g. /dev/ttys
 python3 tools/sonar_bridge.py /dev/ttys009 <qnx-host>:7000
 ```
 
-Real board: flash `arduino/bike360_sonar` (`arduino-cli compile --fqbn arduino:avr:uno` then `upload`), then bridge its serial port the same way. Wiring (Uno): HC-SR04 VCC 5V, GND GND, TRIG D9, ECHO D10. Active buzzer + D8, - GND. Point the sensor backward. The board beeps fast on ALERT, blinks on CAUTION, and signals on its own if the monitor stops answering for 700 ms.
+Real board: flash `arduino/bike360_sonar` (`arduino-cli compile --fqbn arduino:avr:uno` then `upload`), then bridge its serial port the same way. Wiring (Uno): HC-SR04 VCC 5V, GND GND, TRIG D9, ECHO D10. Buzzer (passive or active, driven with a tone) + D8, - GND. Point the sensor backward. The board beeps fast on ALERT, blinks on CAUTION, and signals on its own if the monitor stops answering for 700 ms.
 
 ### 3. Phone
 

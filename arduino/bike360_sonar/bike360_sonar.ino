@@ -11,7 +11,7 @@
 // on its own instead of staying silent.
 //
 // Wiring: HC-SR04 VCC->5V, GND->GND, TRIG->D9, ECHO->D10.
-//         Active buzzer + -> D8, - -> GND.  LED: built-in on D13
+//         Buzzer + -> D8, - -> GND (passive or active; driven with a tone).  LED: built-in on D13
 //         (optional external LED + 220 ohm resistor on D12).
 
 const uint8_t PIN_TRIG = 9, PIN_ECHO = 10, PIN_BUZZ = 8, PIN_LED = 13, PIN_LED2 = 12;
@@ -62,10 +62,18 @@ uint16_t measureMm() {
   return (uint16_t)mm;
 }
 
+// Driven with a 2.7 kHz tone, so both passive buzzers (silent on plain DC)
+// and active ones sound. tone() is only called when the state changes.
+const unsigned int BUZZ_HZ = 2700;
+bool buzzing = false;
+
 void setOutputs(bool led, bool buzz) {
   digitalWrite(PIN_LED, led);
   digitalWrite(PIN_LED2, led);
-  digitalWrite(PIN_BUZZ, buzz);
+  if (buzz != buzzing) {
+    buzzing = buzz;
+    if (buzz) tone(PIN_BUZZ, BUZZ_HZ); else noTone(PIN_BUZZ);
+  }
 }
 
 void updateOutputs(unsigned long now) {
