@@ -33,6 +33,7 @@
 
 static volatile sig_atomic_t stop;
 static void on_sig(int s) { (void)s; stop = 1; }
+static uint32_t wdt_kicks;   /* hardware watchdog kicks (see wdt_kick) */
 
 typedef struct {
     uint8_t buf[BIKE360_PACKET_BYTES];
@@ -182,7 +183,8 @@ static void publish(core *c) {
     p->link_up = c->fd >= 0;
     p->frames = c->frames; p->crc_errors = c->crc; p->invalid_frames = c->invalid; p->link_drops = c->drops;
     p->proc_us_last = c->proc_last; p->proc_us_max = c->proc_max;
-    p->loop_late_max_ms = c->late_max; p->loop_late_last_ms = c->late_last; p->loop_late_max_load_ms = c->late_max_load;
+    p->loop_late_max_ms = c->late_max;
+    p->watchdog_kicks = wdt_kicks; p->loop_late_last_ms = c->late_last; p->loop_late_max_load_ms = c->late_max_load;
     b360_safety_end(p);
 }
 
@@ -282,6 +284,31 @@ static void notify_start(core *c) { (void)c; }
 static void notify_send(core *c) { (void)c; }
 #endif
 
+/* ---- hardware watchdog (QEMU iBASE 700) ----
+ * The safety core kicks a hardware watchdog on every 10 ms tick. If it ever stops
+ * (and the supervisor can't revive it), the timer runs out after 2 s and the
+ * machine resets; the boot image re-arms the alarm. The ib700 is two I/O ports:
+ * writing a timeout index to 0x443 starts or kicks it, writing 0x441 stops it.
+ * I/O privilege (ThreadCtl _NTO_TCTL_IO) is taken before the ability lockdown. */
+#ifdef __QNXNTO__
+#include <hw/inout.h>
+#define WDT_BASE 0x441
+#define WDT_2S 14     /* index into the ib700 timeout table: 2 s */
+static uintptr_t wdt;
+static int wdt_init(void) {
+    if (ThreadCtl(_NTO_TCTL_IO, 0) == -1) return -1;
+    uintptr_t b = mmap_device_io(3, WDT_BASE);
+    if (b == MAP_DEVICE_FAILED) return -1;
+    wdt = b;
+    out8(wdt + 2, WDT_2S);
+    return 0;
+}
+static inline void wdt_kick(void) { if (wdt) { out8(wdt + 2, WDT_2S); wdt_kicks++; } }
+#else
+static int wdt_init(void) { return -1; }
+static inline void wdt_kick(void) {}
+#endif
+
 /* ---- event handlers shared by both loops ---- */
 static const double TICK_MS = 10, CMD_EVERY_MS = 100;
 
@@ -308,6 +335,7 @@ static int drain_link(core *c, double now) {
 }
 
 static int do_tick(core *c, double now, double *next_tick, double start) {
+    wdt_kick();
     c->late_last = now - *next_tick;
     if (c->late_last < 0) c->late_last = 0;
     if (now - start > 2000 && c->late_last > c->late_max) c->late_max = c->late_last;
@@ -461,6 +489,7 @@ int b360_safety_main(const b360_config *cfg) {
     memset(c.pub->load_late_hist, 0, sizeof c.pub->load_late_hist);
     c.pub->pid = getpid();
     c.pub->started_ms = b360_now_ms();
+    c.pub->heartbeat_ms = c.pub->started_ms;   /* same update as the pid: the supervisor never sees a new pid with an old heartbeat */
     /* B360_PRIORITY overrides --priority for A/B runs (0 = ordinary priority, like the load) */
     int prio = getenv("B360_PRIORITY") ? atoi(getenv("B360_PRIORITY")) : cfg->priority;
     c.pub->priority = prio;
@@ -481,8 +510,10 @@ int b360_safety_main(const b360_config *cfg) {
     double start = b360_now_ms();
     det_init(&c.det, cfg->det, start);
     notify_start(&c);
+    int wdt_on = cfg->watchdog && wdt_init() == 0;
+    if (cfg->watchdog) b360_log("safety", wdt_on ? "hardware watchdog armed: ib700, 2 s, kicked every tick" : "hardware watchdog not available");
     int locked = b360_lockdown_safety() == 0;
-    b360_safety_begin(c.pub); c.pub->armed_ms = start; c.pub->locked_down = locked; b360_safety_end(c.pub);
+    b360_safety_begin(c.pub); c.pub->armed_ms = start; c.pub->locked_down = locked; c.pub->watchdog = wdt_on; b360_safety_end(c.pub);
     b360_log("safety", "safety core up (pid %d), alert < %.2f m, stale %.0f ms", (int)getpid(),
              cfg->det.alert_m, cfg->det.stale_ms);
 #ifdef __QNXNTO__

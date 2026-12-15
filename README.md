@@ -30,6 +30,7 @@ The safety core reads nothing the dashboard writes, so a crashed, frozen or misb
 | QNX feature | Where | What it does |
 |---|---|---|
 | QNX serial driver on the alarm path | `qnx/qnx-image/runvm.sh`, `ifs_start.custom` | The sensor arrives on a UART that `devc-ser8250` presents as `/dev/ser2`; the network stack is not on the alarm path. Frame in to buzzer byte out: **81 µs** median, 97 µs max. |
+| Hardware watchdog | `qnx/safety.c` `wdt_init`, `qnx/super.c` | A minimal driver for QEMU's iBASE 700 (`ThreadCtl(_NTO_TCTL_IO)`, `mmap_device_io`, `out8`), kicked every tick. A frozen safety core is replaced by the supervisor in 0.33 s; if the supervisor freezes too, the watchdog resets the machine and the alarm is back in 11 s. |
 | Memory locking | `qnx/safety.c` | `mlockall(MCL_CURRENT \| MCL_FUTURE)` and a prefaulted stack: the alarm path never waits on a page fault. |
 | QNX system logger | `qnx/main.c` `b360_log` | Every process logs to the `slog2` buffer set `bike360` (`slog2info -b bike360`); the dashboard serves it at `/slog2.txt`. |
 | Pulse-driven safety core | `qnx/safety.c` `pulse_loop` | One thread in `MsgReceivePulse()`: a `timer_create(SIGEV_PULSE)` 10 ms tick plus `ionotify()` pulses for sensor input, all at priority 40. |
@@ -54,6 +55,8 @@ Measured on QNX 8.0 (x86_64, QEMU with KVM, 4 vCPUs). Raw data in [`docs/results
 | Frozen dashboard | killed and replaced in about 2 s |
 | Close pass during a CPU storm on every core | caught (0.62 to 0.75 m); worst safety-loop delay 1.17 ms on the current build (1.1 to 3.8 ms on earlier builds) |
 | Dashboard sandbox self-test | **6 of 6** attacks on the safety core refused by the kernel |
+| Safety core frozen (SIGSTOP), 10 times | replaced by the supervisor in **0.33 s**, 10 of 10 |
+| Safety core and supervisor both frozen | hardware watchdog resets the machine; alarm live again in **11 s** |
 | Alarm change to a `/dev/bike360` client waking | **0.33 ms** median (was up to 10 ms with polling) |
 | Kernel trace during the storm | **0.0%** of storm time on CPU 3; safety wake-up p99 **11.2 µs** |
 | `kill -9` the safety core itself, 100 times | **100 / 100** re-armed, about 15 ms p50, under 22 ms worst; sensor data flowing again 43 ms p50 |
@@ -120,6 +123,7 @@ python3 tools/sonar_bridge.py <serial-port-or-pty> <qnx-host>:7001   # into the 
 ```sh
 python3 tools/chaos_test.py http://<qnx-host>:8080 --kills 100
 python3 tools/isolation_ab.py http://<qnx-host>:8080
+python3 tools/watchdog_test.py http://<qnx-host>:8080 --hangs 10 --hang-all
 ```
 
 Or use the dashboard's System tab: crash it, freeze it, start a CPU storm, or record a kernel trace. The status card stays live throughout.

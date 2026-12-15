@@ -49,6 +49,8 @@ typedef struct {
     int tick_source;               /* 0 poll() timeout, 1 QNX timer pulse */
     int locked_down;               /* abilities it no longer needs were dropped after start-up */
     int mem_locked;                /* mlockall() succeeded: no page faults on the alarm path */
+    int watchdog;                  /* hardware watchdog armed and kicked every tick */
+    uint32_t watchdog_kicks;
     int notify_up;                 /* connected to /dev/bike360 for change pulses */
     uint32_t notify_pulses;
     /* every 10 ms tick while chaos load runs: how late it was (histogram, edges in B360_LATE_EDGES) */
@@ -80,7 +82,7 @@ typedef struct {
     /* scheduling mode for A/B runs: 0 full (core isolation + SCHED_FIFO), 1 priority only, 2 neither */
     int mode;
     /* safety-core kill test: when it was killed, how long until the new one was armed / had sensor data */
-    uint32_t safety_kills;
+    uint32_t safety_kills, safety_hang_kills;
     double safety_kill_ms, safety_rearm_ms, safety_sensor_back_ms;
     /* /dev/bike360 push notification: safety core pulse -> resource manager -> client */
     uint32_t dev_pulses, dev_wakes;
@@ -98,6 +100,8 @@ typedef struct {
     uint32_t hog_request_seq;
     uint32_t trace_request_seq;   /* record a kernel trace while the chaos load runs */
     uint32_t safety_kill_seq;     /* SIGKILL the safety core (restart test) */
+    uint32_t safety_hang_seq;     /* SIGSTOP the safety core: the supervisor must notice the silence */
+    uint32_t hang_all_seq;        /* SIGSTOP the safety core and stop supervising: only the hardware watchdog is left */
     /* dashboard sandbox self-test (it reports on itself; the checks are attempts the kernel must refuse) */
     int sandbox_uid, sandbox_checks, sandbox_refused;
     char sandbox_detail[400];

@@ -132,6 +132,7 @@ int b360_super_main(const b360_config *cfg, const char *self, int argc, char **a
     uint32_t seen_hog_seq = shm->dash.hog_request_seq;
     uint32_t seen_trace_seq = shm->dash.trace_request_seq;
     uint32_t seen_kill_seq = shm->dash.safety_kill_seq;
+    uint32_t seen_hang_seq = shm->dash.safety_hang_seq, seen_hangall_seq = shm->dash.hang_all_seq;
     uint32_t seen_mode_seq = shm->dash.mode_request_seq;
     pid_t tracer = -1;
     /* kernel traces go next to the event log */
@@ -199,6 +200,35 @@ int b360_super_main(const b360_config *cfg, const char *self, int argc, char **a
             sp->safety_kills++;
             b360_log("super", "chaos: killing the safety core (SIGKILL)");
             kill(sp->safety_pid, SIGKILL);
+        }
+        /* a hung safety core (alive but silent) is killed and replaced */
+        {
+            b360_safety hb;
+            b360_safety_read(saf, &hb);
+            if (hb.pid == sp->safety_pid && hb.heartbeat_ms > 0 && now - hb.started_ms > 500 && now - hb.heartbeat_ms > 300 && now - sp->started_ms > 3000) {
+                b360_log("super", "safety core silent for %.0f ms: killing and replacing it", now - hb.heartbeat_ms);
+                sp->safety_hang_kills++;
+                kill(sp->safety_pid, SIGKILL);
+                kill(sp->safety_pid, SIGCONT);
+            }
+        }
+        uint32_t hseq = __atomic_load_n(&shm->dash.safety_hang_seq, __ATOMIC_SEQ_CST);
+        if (hseq != seen_hang_seq) {
+            seen_hang_seq = hseq;
+            sp->safety_rearm_ms = sp->safety_sensor_back_ms = 0;
+            sp->safety_kill_ms = b360_now_ms();
+            b360_log("super", "chaos: freezing the safety core (SIGSTOP)");
+            kill(sp->safety_pid, SIGSTOP);
+        }
+        uint32_t aseq = __atomic_load_n(&shm->dash.hang_all_seq, __ATOMIC_SEQ_CST);
+        if (aseq != seen_hangall_seq) {
+            seen_hangall_seq = aseq;
+            b360_safety w;
+            b360_safety_read(saf, &w);
+            b360_log("super", "chaos: freezing the safety core (pid %d, %u watchdog kicks so far) AND this supervisor; only the hardware watchdog can recover",
+                     (int)sp->safety_pid, w.watchdog_kicks);
+            kill(sp->safety_pid, SIGSTOP);
+            sleep(30);   /* the watchdog resets the machine long before this returns */
         }
         uint32_t mseq = __atomic_load_n(&shm->dash.mode_request_seq, __ATOMIC_SEQ_CST);
         if (mseq != seen_mode_seq) {

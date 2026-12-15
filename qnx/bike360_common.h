@@ -6,7 +6,7 @@ typedef struct {
     const char *serial_path;
     int baud, tcp_port, http_port, priority;
     const char *web, *log_path, *aps;
-    int isolate;                       /* 1: safety core gets its own CPU, dashboard is budget-capped */  /* aps: "safety,infotainment" partition names on QNX */
+    int isolate, watchdog;                       /* 1: safety core gets its own CPU, dashboard is budget-capped */  /* aps: "safety,infotainment" partition names on QNX */
     det_config det;
 } b360_config;
 

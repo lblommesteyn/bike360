@@ -65,7 +65,7 @@ static void usage(void) {
     fprintf(stderr,
         "usage: bike360 run (--serial DEV [--baud N] | --tcp PORT) [--http PORT] [--web index.html]\n"
         "                   [--alert-m M] [--caution-m M] [--stale-ms MS] [--log events.jsonl]\n"
-        "                   [--priority N] [--aps SAFETY_PARTITION,INFO_PARTITION] [--isolate 1]\n");
+        "                   [--priority N] [--aps SAFETY_PARTITION,INFO_PARTITION] [--isolate 1] [--watchdog 1]\n");
 }
 
 int b360_parse_args(int argc, char **argv, b360_config *c) {
@@ -87,6 +87,7 @@ int b360_parse_args(int argc, char **argv, b360_config *c) {
         else if (!strcmp(k, "--priority")) c->priority = atoi(v);
         else if (!strcmp(k, "--aps")) c->aps = v;
         else if (!strcmp(k, "--isolate")) c->isolate = atoi(v);
+        else if (!strcmp(k, "--watchdog")) c->watchdog = atoi(v);
         else return -1;
     }
     return 0;

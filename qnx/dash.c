@@ -134,13 +134,13 @@ static size_t state_json(char *o, size_t cap) {
     PUT("]},\"safety\":{\"alive\":%s,\"pid\":%d,\"uptime_s\":%.1f,\"heartbeat_age_ms\":%.0f,\"sched_fifo\":%s,"
         "\"priority\":%d,\"frames\":%llu,\"crc_errors\":%llu,\"invalid_frames\":%llu,\"link_drops\":%llu,"
         "\"proc_us_last\":%.1f,\"proc_us_max\":%.1f,\"loop_late_last_ms\":%.2f,\"loop_late_max_ms\":%.2f,\"loop_late_max_load_ms\":%.2f,"
-        "\"armed_since_boot_s\":%.3f,\"tick_source\":\"%s\",\"locked_down\":%s,\"mem_locked\":%s,\"notify_up\":%s,\"notify_pulses\":%u,\"load_ticks\":%u,\"load_missed\":%u,\"load_late_hist\":[%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u],"
+        "\"armed_since_boot_s\":%.3f,\"tick_source\":\"%s\",\"locked_down\":%s,\"mem_locked\":%s,\"watchdog\":%s,\"watchdog_kicks\":%u,\"notify_up\":%s,\"notify_pulses\":%u,\"load_ticks\":%u,\"load_missed\":%u,\"load_late_hist\":[%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u],"
         "\"source\":\"%s\"},",
         alive ? "true" : "false", (int)s.pid, s.started_ms > 0 ? (t - s.started_ms) / 1000.0 : 0, hb_age,
         s.sched_fifo ? "true" : "false", s.priority, (unsigned long long)s.frames, (unsigned long long)s.crc_errors,
         (unsigned long long)s.invalid_frames, (unsigned long long)s.link_drops, s.proc_us_last, s.proc_us_max,
         s.loop_late_last_ms, s.loop_late_max_ms, s.loop_late_max_load_ms, s.armed_ms / 1000.0, s.tick_source ? "qnx_timer_pulse" : "poll",
-        s.locked_down ? "true" : "false", s.mem_locked ? "true" : "false", s.notify_up ? "true" : "false", s.notify_pulses,
+        s.locked_down ? "true" : "false", s.mem_locked ? "true" : "false", s.watchdog ? "true" : "false", s.watchdog_kicks, s.notify_up ? "true" : "false", s.notify_pulses,
         s.load_ticks, s.load_missed, s.load_late_hist[0], s.load_late_hist[1], s.load_late_hist[2], s.load_late_hist[3],
         s.load_late_hist[4], s.load_late_hist[5], s.load_late_hist[6], s.load_late_hist[7], s.load_late_hist[8],
         s.load_late_hist[9], s.load_late_hist[10], s.load_late_hist[11], s.source);
@@ -151,13 +151,13 @@ static size_t state_json(char *o, size_t cap) {
         "\"dev_pid\":%d,\"dev_clients\":%d,\"dev_reads\":%u,\"mode\":%d,\"safety_kills\":%u,"
         "\"safety_rearm_ms\":%.2f,\"safety_sensor_back_ms\":%.1f,\"dev_pulses\":%u,\"dev_notify_us_last\":%.1f,"
         "\"dev_notify_us_max\":%.1f,\"dev_wakes\":%u,\"dev_wake_us_last\":%.1f,\"dev_wake_us_max\":%.1f,"
-        "\"dev_notify_us_p50\":%.1f,\"dev_wake_us_p50\":%.1f},",
+        "\"dev_notify_us_p50\":%.1f,\"dev_wake_us_p50\":%.1f,\"safety_hang_kills\":%u},",
         (t - sp.started_ms) / 1000.0, sp.safety_restarts, sp.dash_restarts, sp.dash_hang_kills,
         sp.last_dash_restart_ms > 0 ? (t - sp.last_dash_restart_ms) / 1000.0 : -1.0,
         sp.hog_procs, hog_left, sp.partitions, sp.os, sp.safety_cpu, sp.dash_budget_pct, sp.ncpus, sp.trace_state, (int)sp.dev_pid, sp.dev_clients, sp.dev_reads,
         sp.mode, sp.safety_kills, sp.safety_rearm_ms, sp.safety_sensor_back_ms, sp.dev_pulses, sp.dev_notify_us_last,
         sp.dev_notify_us_max, sp.dev_wakes, sp.dev_wake_us_last, sp.dev_wake_us_max,
-        sp.dev_notify_us_p50, sp.dev_wake_us_p50);
+        sp.dev_notify_us_p50, sp.dev_wake_us_p50, sp.safety_hang_kills);
     int clients = 0;
     for (int i = 0; i < MAX_CLIENTS; ++i) clients += cl[i].fd >= 0 && cl[i].sse;
     char sbx[sizeof shm->dash.sandbox_detail];
@@ -216,6 +216,12 @@ static void handle(client *c) {
         reply(c, "202 Accepted", "application/json", "{\"ok\":true}", 11);
     } else if (!strcmp(method, "POST") && !strcmp(path, "/chaos/kill_safety")) {
         __atomic_fetch_add(&shm->dash.safety_kill_seq, 1, __ATOMIC_SEQ_CST);
+        reply(c, "202 Accepted", "application/json", "{\"ok\":true}", 11);
+    } else if (!strcmp(method, "POST") && !strcmp(path, "/chaos/hang_safety")) {
+        __atomic_fetch_add(&shm->dash.safety_hang_seq, 1, __ATOMIC_SEQ_CST);
+        reply(c, "202 Accepted", "application/json", "{\"ok\":true}", 11);
+    } else if (!strcmp(method, "POST") && !strcmp(path, "/chaos/hang_all")) {
+        __atomic_fetch_add(&shm->dash.hang_all_seq, 1, __ATOMIC_SEQ_CST);
         reply(c, "202 Accepted", "application/json", "{\"ok\":true}", 11);
     } else if (!strcmp(method, "POST") && !strncmp(path, "/chaos/mode", 11)) {
         /* A/B runs: full (isolation + SCHED_FIFO), priority (SCHED_FIFO only), none */
