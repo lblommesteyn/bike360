@@ -77,6 +77,8 @@ CLEAR, CAUTION (under 3 m), ALERT (under 1.5 m for 2 readings, released after 3 
 | `SCHED_FIFO` 40 only | 1 ms or less | 1.88 ms | 0 of 2,001 |
 | Neither | 20 ms or less | 143 ms | 534 of 1,345 (about 650 more never ran) |
 
+On the real Arduino sensor and buzzer: 6 dashboard crashes and 1 freeze while the alarm was active, safety core never restarted, alarm held ALERT, sensor frames never stopped (`docs/results/hardware_crash_qnx.json`).
+
 Raw results are in `docs/results/`. The hardware build guide is `docs/hardware/index.html`.
 
 ## Chaos panel

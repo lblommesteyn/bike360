@@ -9,3 +9,10 @@ web/src/dist/
 demo/footage/*.mp4
 .DS_Store
 tools/qnx_push_web.sh
+
+# demo video build
+video/node_modules/
+video/out/
+video/public/footage/
+video/public/user/
+video/public/vo/*.wav

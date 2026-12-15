@@ -76,6 +76,9 @@ Priority alone already keeps every deadline on QNX. Core isolation tightens the 
 
 **Killing the safety core itself.** The safety core is designed never to need a restart, so we killed it anyway: `kill -9` 100 times in a row on QNX. The supervisor re-armed it **100 of 100** times, in **14.3 ms** p50 and **23.5 ms** worst from kill to the new core's detector loop running. That is far inside the board's own 700 ms watchdog, so the buzzer never even notices; if the core stayed down, the board would switch to its own "monitor lost" signal instead of going silent. Raw data: `docs/results/chaos_qnx.json`.
 
+**On the real hardware.** With the Arduino sensor and buzzer bridged into QNX and the alarm going, we crashed the dashboard 6 times and froze it once from its own System tab. Each crash took it down for about 0.2 s and the freeze for 2.8 s. The safety core stayed the same process the whole time, the alarm stayed in ALERT before and after every outage, and sensor frames kept arriving through all of them; unplugging the board then showed SENSOR_LOST. Raw log: `docs/results/hardware_crash_qnx.json`.
+
+
 
 Other results: alarm armed **0.96 s** after kernel start (down from 2.88 s when started from the normal startup scripts). On QNX a crashed dashboard is serving again in about **0.36 s** (measured end to end from a client, including a 150 ms port-release wait); a frozen one is killed within **1.5 s** of its last heartbeat. The safety core restart count stays at 0.
 
