@@ -6,6 +6,7 @@
  * `on -X aps=<partition>` so adaptive partitioning guarantees the safety
  * core its CPU budget even when the infotainment partition is saturated. */
 #define _POSIX_C_SOURCE 200809L
+#define _DEFAULT_SOURCE
 #define _DARWIN_C_SOURCE
 #include "bike360_common.h"
 #include "bike360_shm.h"

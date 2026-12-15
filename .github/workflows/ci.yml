@@ -1,0 +1,13 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Detector unit tests (ASan + UBSan)
+        run: make -C qnx build/detector-test && ./qnx/build/detector-test
+      - name: Python research prototype tests
+        run: python3 -m unittest discover -s tests
+      - name: Whole system under chaos (crash, freeze, CPU storm) against the simulated sensor
+        run: tools/system_test.sh 200

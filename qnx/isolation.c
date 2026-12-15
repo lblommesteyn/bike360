@@ -10,6 +10,7 @@
  * enforced boundary instead of a priority-only one. On other systems every call
  * reports "not available" and the system runs priority-only. */
 #define _POSIX_C_SOURCE 200809L
+#define _DEFAULT_SOURCE
 #define _DARWIN_C_SOURCE
 #include "bike360_common.h"
 #include <errno.h>

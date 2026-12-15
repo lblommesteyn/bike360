@@ -5,6 +5,7 @@
  * snapshot to shared memory. It opens no network listener for clients, reads
  * nothing written by the dashboard, and uses fixed-size memory only. */
 #define _POSIX_C_SOURCE 200809L
+#define _DEFAULT_SOURCE
 #define _DARWIN_C_SOURCE
 #include "bike360_common.h"
 #include "bike360_shm.h"

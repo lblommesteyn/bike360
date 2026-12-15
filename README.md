@@ -1,5 +1,7 @@
 # Bike360
 
+[![ci](https://github.com/lblommesteyn/bike360/actions/workflows/ci.yml/badge.svg)](https://github.com/lblommesteyn/bike360/actions/workflows/ci.yml)
+
 **The alarm that can't crash.** A rear close-pass alarm for cyclists, built as a mixed-criticality system on QNX 8.0: a real-time safety core that owns the sensor and the buzzer, isolated from a crashable phone dashboard.
 
 A rear-facing range sensor (an Arduino HC-SR04 standing in for a 360 degree lidar, speaking the D500/LD06 lidar wire format) streams frames to the safety core. It detects close passes and sensor loss, drives the buzzer on the bike, logs every pass as evidence, and publishes its state. Everything else (the 3D phone dashboard, the evidence recorder, any other app) can fail, freeze or hog the CPU without delaying the alarm.
@@ -62,6 +64,10 @@ QNX-only features (runmask, sporadic budget, `/dev/bike360`, tracelogger) report
 ## Alarm states
 
 CLEAR, CAUTION (under 3 m), ALERT (under 1.5 m for 2 readings, released after 3 readings above 1.8 m), SENSOR_LOST (no valid frame for 300 ms; never shown as clear). Every pass is logged with minimum distance, peak closing speed and duration. The ride report cites Ontario's 1 m passing law (HTA s.148(6.1)).
+
+## Chaos test
+
+`tools/chaos_test.py <dashboard-url>` crashes the dashboard, freezes it, and runs a CPU storm on every core, then checks that the safety core never restarted, a close pass was still detected during the storm, and the safety-loop delay stayed bounded. Result on the QNX VM: 8/8 checks, crash recovery 331 ms, worst storm loop delay 2.75 ms, close pass caught mid-storm at 0.62 m. CI runs the same test on every push against the simulated sensor (`tools/system_test.sh`).
 
 ## Chaos panel
 

@@ -14,6 +14,7 @@
  * `bike360 watch` is a client: it blocks in select() and prints each change.
  * On other systems both roles report "not available". */
 #define _POSIX_C_SOURCE 200809L
+#define _DEFAULT_SOURCE
 #include "bike360_common.h"
 #include "bike360_shm.h"
 #include <stdio.h>
