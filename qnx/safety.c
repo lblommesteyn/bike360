@@ -334,28 +334,39 @@ static int drain_link(core *c, double now) {
     return changed;
 }
 
-static int do_tick(core *c, double now, double *next_tick, double start) {
-    wdt_kick();
-    c->late_last = now - *next_tick;
-    if (c->late_last < 0) c->late_last = 0;
-    if (now - start > 2000 && c->late_last > c->late_max) c->late_max = c->late_last;
-    if (c->shm->super.hog_procs > 0) {
-        if (c->late_last > c->late_max_load) c->late_max_load = c->late_last;
+/* Lateness is measured against a fixed 10 ms grid that never moves. After a stall,
+ * every deadline that passed is counted once, with its own lateness, however the
+ * kernel queued the pulses; a queued pulse whose deadline is already counted adds
+ * nothing. (Re-basing the grid after a stall would hide the delays that follow.) */
+static void score_ticks(core *c, double now, double *next_tick, double start) {
+    int load = c->shm->super.hog_procs > 0;
+    double worst = 0;
+    if (*next_tick > now) return;
+    if (load) b360_safety_begin(c->pub);
+    for (; *next_tick <= now; *next_tick += TICK_MS) {
+        double late = now - *next_tick;
+        if (late > worst) worst = late;
+        if (!load) continue;
         static const double edges[] = B360_LATE_EDGES;
         int b = 0;
-        while (b < B360_LATE_BUCKETS - 1 && c->late_last > edges[b]) b++;
-        b360_safety_begin(c->pub);
+        while (b < B360_LATE_BUCKETS - 1 && late > edges[b]) b++;
         c->pub->load_ticks++;
         c->pub->load_late_hist[b]++;
-        if (c->late_last > TICK_MS) c->pub->load_missed++;
-        b360_safety_end(c->pub);
+        if (late > TICK_MS) c->pub->load_missed++;
     }
+    if (load) b360_safety_end(c->pub);
+    c->late_last = worst;
+    if (now - start > 2000 && worst > c->late_max) c->late_max = worst;
+    if (load && worst > c->late_max_load) c->late_max_load = worst;
+}
+
+static int do_tick(core *c, double now, double *next_tick, double start) {
+    wdt_kick();
+    score_ticks(c, now, next_tick, start);
     det_state before = c->det.state;
     det_tick(&c->det, now);
     int changed = c->det.state != before;
     if (changed) send_state(c);
-    *next_tick += TICK_MS;
-    if (*next_tick < now) *next_tick = now + TICK_MS;
     publish(c);
     return changed;
 }

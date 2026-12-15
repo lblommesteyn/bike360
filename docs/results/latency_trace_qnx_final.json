@@ -1,0 +1,53 @@
+{
+ "build": "final (fixed-grid lateness)",
+ "uptime_s": 308.7,
+ "alarm_path_us_before_faults": {
+  "count": 93,
+  "p50_us": 91.8,
+  "p99_us": 384.8,
+  "max_us": 384.8
+ },
+ "push_us": {
+  "dev_notify_us_last": 314.1,
+  "dev_notify_us_max": 758.7,
+  "dev_wakes": 15,
+  "dev_wake_us_last": 322.9,
+  "dev_wake_us_max": 491.6,
+  "dev_notify_us_p50": 208.8,
+  "dev_wake_us_p50": 320.3
+ },
+ "loop_late_max_ms": 6.33,
+ "kernel_trace_3s_storm": {
+  "share_pct": {
+   "1": {
+    "kernel": 0.38,
+    "load": 99.02,
+    "other": 0.6
+   },
+   "2": {
+    "kernel": 0.4,
+    "load": 99.02,
+    "other": 0.58
+   },
+   "3": {
+    "kernel": 0.37,
+    "idle": 95.69,
+    "safety": 0.46,
+    "other": 3.48
+   },
+   "0": {
+    "other": 2.34,
+    "load": 96.67,
+    "kernel": 0.65,
+    "dash": 0.35
+   }
+  },
+  "safety_wakeups": 476,
+  "safety_wait_us": {
+   "p50": 6.6,
+   "p99": 81.4,
+   "max": 127.1
+  },
+  "load_procs": 11
+ }
+}

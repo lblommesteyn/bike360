@@ -12,11 +12,11 @@ A ~$30 rear close-pass alarm for cyclists, built like car safety software on QNX
 |---|---|
 | Dashboard crashed 6 times and frozen once on the real hardware, alarm going | safety core never restarted, alarm never stopped |
 | Dashboard sandbox: unprivileged user, abilities locked, `procnto -P20` | 6 of 6 attacks on the safety core refused by the kernel |
-| Sensor read through QNX's own serial driver (`/dev/ser2`) | frame in to buzzer byte out 81 µs median, 97 µs max |
-| CPU storm on every core (kernel trace) | 0.0% of the storm on the safety CPU, worst safety-loop delay 1.2 ms |
-| `kill -9` the safety core 100 times | 100/100 re-armed, worst under 22 ms |
-| Alarm change to a `/dev/bike360` client waking up (pulse-driven) | 0.33 ms median |
-| Safety core frozen (alive but silent) | supervisor replaces it in 0.33 s, 10 of 10 |
+| Sensor read through QNX's own serial driver (`/dev/ser2`) | frame in to buzzer byte out 92 µs median, 385 µs max |
+| CPU storm on every core (kernel trace) | 0.0% of the storm on the safety CPU, worst safety-loop delay 3.4 ms, 0 deadlines missed |
+| `kill -9` the safety core 100 times | 100/100 re-armed, 16 ms median, 34 ms worst |
+| Alarm change to a `/dev/bike360` client waking up (pulse-driven) | 0.32 ms median |
+| Safety core frozen (alive but silent) | supervisor replaces it in 0.32 s (median), 10 of 10 |
 | Safety core and supervisor both frozen | hardware watchdog resets the machine; alarm live again in 11 s |
 | Armed after kernel start (boot image) | 0.92 s |
 
@@ -71,8 +71,8 @@ We built this with Claude Code as a coding assistant; the design decisions, the 
 
 | Feature | What it does here | Code |
 |---|---|---|
-| QNX serial driver on the alarm path | The sensor arrives on the VM's second UART; QNX's `devc-ser8250` presents it as `/dev/ser2` and the safety core reads it with `ionotify` pulses. The network stack is not on the alarm path at all. Frame in to buzzer byte out: 81 µs median, 97 µs max | `qnx/qnx-image/runvm.sh`, `ifs_start.custom` |
-| Hardware watchdog | A minimal QNX driver for the (QEMU-emulated) iBASE 700 watchdog: I/O privilege with `ThreadCtl(_NTO_TCTL_IO)` before the lockdown, `mmap_device_io()` and `out8()`. The safety core kicks it on every 10 ms tick. If the safety core hangs, the supervisor replaces it in about 0.33 s; if the supervisor hangs too, 2 s without a kick resets the machine and the boot image re-arms the alarm | `qnx/safety.c`: `wdt_init`, `wdt_kick`; `qnx/super.c` |
+| QNX serial driver on the alarm path | The sensor arrives on the VM's second UART; QNX's `devc-ser8250` presents it as `/dev/ser2` and the safety core reads it with `ionotify` pulses. The network stack is not on the alarm path at all. Frame in to buzzer byte out: 92 µs median, 385 µs max | `qnx/qnx-image/runvm.sh`, `ifs_start.custom` |
+| Hardware watchdog | A minimal QNX driver for the (QEMU-emulated) iBASE 700 watchdog: I/O privilege with `ThreadCtl(_NTO_TCTL_IO)` before the lockdown, `mmap_device_io()` and `out8()`. The safety core kicks it on every 10 ms tick. If the safety core hangs, the supervisor replaces it in about 0.32 s; if the supervisor hangs too, 2 s without a kick resets the machine and the boot image re-arms the alarm | `qnx/safety.c`: `wdt_init`, `wdt_kick`; `qnx/super.c` |
 | Memory locking | `mlockall(MCL_CURRENT \| MCL_FUTURE)` plus a prefaulted stack: the alarm path never waits on a page fault | `qnx/safety.c` |
 | QNX system logger | Every process logs to the `slog2` buffer set `bike360`, so `slog2info -b bike360` shows the whole system; the dashboard serves it at `/slog2.txt` | `qnx/main.c`: `b360_log` |
 | Pulse-driven safety core | The safety core is one thread blocked in `MsgReceivePulse()` on a private channel. A `timer_create(SIGEV_PULSE)` kernel timer delivers the 10 ms tick, and `ionotify()` turns "sensor data ready" into pulses on the same channel (events registered with `MsgRegisterEvent`). Pulses carry priority 40, so the kernel runs it the moment either happens | `qnx/safety.c`: `pulse_loop`, `arm` |
@@ -87,30 +87,33 @@ We built this with Claude Code as a coding assistant; the design decisions, the 
 
 ## Measured results
 
-All QNX numbers come from QNX 8.0 in a QEMU/KVM virtual machine (4 vCPUs) on Windows/WSL2, so they include VM jitter. Raw data is in `docs/results/`.
+All QNX numbers come from QNX 8.0 in a QEMU/KVM virtual machine (4 vCPUs) on Windows/WSL2, so they include VM jitter. Unless noted, they come from one campaign on the final build; raw data is in `docs/results/` (files ending in `_final`).
 
 **Least privilege.** Dashboard self-test, run as uid 1000 after locking its abilities: write the safety state (refused), make its read-only mapping writable (refused), switch itself to SCHED_FIFO 41 (refused), signal the safety core (refused), become root (refused), take I/O privileges (refused). The first run without `procnto -P20` caught a real gap: an unprivileged thread could still pick FIFO 41. Capping unprivileged priorities at 20 closed it.
 
-**Push instead of poll.** Alarm change to `/dev/bike360` handling the safety core's pulse: **286 µs** median, 679 µs max. Alarm change to a `select()` client reading the new state: **329 µs** median, 709 µs max. The previous design polled every 10 ms.
+**Push instead of poll.** Alarm change to `/dev/bike360` handling the safety core's pulse: **209 µs** median, 759 µs max. Alarm change to a `select()` client reading the new state: **320 µs** median, 492 µs max (15 changes timed, before the fault tests). The previous design polled every 10 ms.
 
-**Through the serial driver.** With the sensor on `/dev/ser2`: frame in to buzzer byte out **81 µs** median and **97 µs** max (it was 111 µs / 292 µs through the network stack), and after a safety-core kill, sensor data is flowing again in **43 ms** median (143 ms through the network, which had to reconnect).
+**Through the serial driver.** With the sensor on `/dev/ser2`: frame in to buzzer byte out **92 µs** median and **385 µs** max. After a safety-core kill, sensor data is flowing again in **49 ms** median; the slowest of 100 took 2.4 s.
 
-**CPU storm.** 8 runaway processes on every core while the simulator drives close passes: the pass is still caught (0.68 m), worst safety-loop delay **1.17 ms**. From the kernel trace: **0.0%** of storm time on CPU 3; the safety core woke 5,841 times in 3 s with ready-to-running **0.2 µs** p50, **11.2 µs** p99.
+**CPU storm.** 8 runaway processes while the simulator drives close passes: the pass is still caught (0.76 m), worst safety-loop delay **0.93 ms** in that test and **3.36 ms** in the 20 s comparison below. From a separate 3 s kernel trace: **0.0%** of the storm's work ran on CPU 3, and the safety core's ready-to-running time was **6.6 µs** p50, **81 µs** p99, 127 µs worst.
 
 **With and without the protections** (`tools/isolation_ab.py`, same 20 s storm, safety core restarted in each configuration):
 
 | Configuration | Worst tick delay | Ticks more than 10 ms late |
 |---|---:|---:|
-| Core isolation + SCHED_FIFO 40 | 0.59 ms | 0 of 2,003 |
-| SCHED_FIFO 40 only | 1.36 ms | 0 of 2,003 |
-| Neither, pulse-driven loop | 68 ms | 4 of 2,001 |
-| Neither, earlier `poll()` loop | 143 ms | 534 of 1,345 (about 650 more never ran) |
+| Core isolation + SCHED_FIFO 40 | 3.36 ms | 0 of 2,001 |
+| SCHED_FIFO 40 only | 5.67 ms | 0 of 2,001 |
+| Neither | 145 ms | 257 of 2,001 |
 
-Priority already keeps every deadline on QNX; core isolation keeps the safety CPU free of storm work; and moving the safety core onto kernel timer pulses made even the unprotected case far more robust.
+Real-time priority is what keeps every deadline on QNX; core isolation keeps the safety CPU free of storm work; take both away and 13% of deadlines are missed.
 
-**Freezing it instead of killing it.** A hung process is worse than a dead one: nothing tells you it died. `tools/watchdog_test.py` sends SIGSTOP to the safety core; the supervisor notices the missing heartbeat and replaces it: **10 of 10**, **329 ms** median, 333 ms worst from freeze to a new core armed. Then it freezes the safety core and the supervisor together, so no software is left to help: the hardware watchdog resets the machine and the alarm is live again **11.0 s** after the freeze (armed 0.36 s after the new kernel started). The first version of this test also caught a race: a new safety core published its pid before its first heartbeat, so the supervisor saw a "new" core with an old heartbeat and killed it again. The heartbeat is now stamped in the same update as the pid.
+**We corrected our own numbers.** Our first version of this table said the unprotected loop missed only 4 deadlines. A re-run showed a storm delay of exactly 0.00 ms, which was too good to be true: after one long stall, our code shifted its expected-time baseline and hid the delays that followed. Lateness is now measured against a fixed 10 ms schedule and every deadline is counted once, and we re-ran everything. (The demo video's "over five hundred missed" and its other timings are from an earlier build, before the pulse-driven loop.)
 
-**Killing the safety core itself.** `kill -9` 100 times in a row: re-armed **100 of 100** times, **15.8 ms** p50 and **21.9 ms** worst from kill to the new core's loop running (including memory locking and its lockdown). That is far inside the board's own 700 ms watchdog, so the buzzer never notices.
+**What we still see.** In a 76 minute run before that fix, one safety tick was 36 ms late. We haven't traced the cause; the VM shares a Windows PC, so real hardware is the test that matters.
+
+**Freezing it instead of killing it.** A hung process is worse than a dead one: nothing tells you it died. `tools/watchdog_test.py` sends SIGSTOP to the safety core; the supervisor notices the missing heartbeat and replaces it: **10 of 10**, **316 ms** median, 334 ms worst from freeze to a new core armed. Then it freezes the safety core and the supervisor together, so no software is left to help: the hardware watchdog resets the machine and the alarm is live again **10.6 s** after the freeze (armed 0.25 s after the new kernel started). The first version of this test also caught a race: a new safety core published its pid before its first heartbeat, so the supervisor saw a "new" core with an old heartbeat and killed it again. The heartbeat is now stamped in the same update as the pid.
+
+**Killing the safety core itself.** `kill -9` 100 times in a row: re-armed **100 of 100** times, **16.0 ms** p50 and **33.9 ms** worst from kill to the new core's loop running (including memory locking and its lockdown). That is far inside the board's own 700 ms watchdog, so the buzzer never notices.
 
 **On the real hardware.** With the Arduino sensor and buzzer bridged into QNX and the alarm going, we crashed the dashboard 6 times and froze it once from its own System tab. Each crash took it down for about 0.2 s and the freeze for 2.8 s. The safety core stayed the same process the whole time, the alarm held ALERT through every outage, and sensor frames kept arriving; unplugging the board then showed SENSOR_LOST.
 
@@ -120,8 +123,8 @@ Priority already keeps every deadline on QNX; core isolation keeps the safety CP
 
 - **The danger is real and local.** Toronto recorded 6 cyclist deaths by September 2024, up from 1 in all of 2023, which Cycle Toronto called the deadliest year since the city started counting under Vision Zero ([CBC](https://www.cbc.ca/1.7316837)).
 - **Close passes are common.** In the UK Near Miss Project, regular cyclists reported a "very scary" incident about once a week on average, and the authors named very close passes as a priority ([road.cc summary of Aldred's study](https://road.cc/content/news/154392-cyclists-experience-scary-near-miss-once-week-according-study), [TRID](https://trid.trb.org/View/1366585)).
-- **The law needs evidence.** Ontario's 1 m rule (HTA s.148(6.1)) carries a $110 fine and 2 demerit points ([Durham Region](https://durham.ca/en/news/onemetre-of-clearance-required-when-travelling-alongside-or-passing-cyclists.aspx)), but enforcement depends on proving the distance. Bike360 logs each pass with a timestamp, the minimum distance and the closing speed.
-- **People already pay for rear radar.** Garmin's newest radar tail light sells for US$419.99 ([Garmin](https://www.garmin.com/en-US/newsroom/press-release/sports-fitness/garmin-unveils-varia-rearvue-820-its-brightest-and-most-powerful-radar-tail-light-for-cyclists/)), and Trek and BBB sell competing units. None of them records evidence or isolates the alarm from the app.
+- **The law needs evidence.** Ontario's 1 m rule (HTA s.148(6.1)) requires drivers to keep at least 1 m from a cyclist until safely past ([City of Toronto](https://www.toronto.ca/services-payments/streets-parking-transportation/cycling-in-toronto/cycling-and-the-law/)), but enforcement depends on proving the distance. Bike360 logs each pass with a timestamp, the minimum distance and the closing speed.
+- **People already pay for rear radar.** Garmin's Varia RearVue 820 radar tail light launched at US$299.99 ([BikeRadar](https://www.bikeradar.com/news/garmin-varia-rearvue-820)), and Trek and BBB sell competing units. Garmin's RCT715 adds a camera that records continuously and saves footage when it detects an incident ([BikeRadar](https://www.bikeradar.com/news/garmin-varia-rct715/)). Bike360 goes after a different gap: it logs the measured distance of every close pass, and its alarm is built and tested to survive its own software failing.
 - **Why QNX.** A rear alarm is safety software: a late alarm is a failed alarm. Running the alarm, the phone link and the evidence on one small computer is the same mixed-criticality problem as a car cockpit, and QNX enforces the split: separate processes, a reserved CPU, budgets, least privilege, locked memory, a real serial driver, a hardware watchdog, early boot and kernel tracing. The obvious customers are e-bike makers and delivery fleets, where the computer is already on the bike.
 
 ## Challenges we ran into

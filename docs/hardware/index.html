@@ -283,15 +283,18 @@ arduino-cli upload -p /dev/cu.usbmodemXXXX --fqbn arduino:avr:uno arduino/bike36
  <div class="wrap grid2">
   <div class="card">
    <h3>Board on the Mac (works today)</h3>
-   <p>The bridge forwards the board's frames to the QNX VM through the tunnel, and sends the alarm state back to the buzzer.</p>
-   <div class="cmd"><button type="button">Copy</button><pre><code>python3 tools/sonar_bridge.py /dev/cu.usbmodemXXXX 127.0.0.1:17000</code></pre></div>
+   <p>The bridge forwards the board's frames into the QNX VM's second serial port (TCP 7001 on the machine running the VM), and sends the alarm state back to the buzzer.</p>
+   <p>If the VM is on another computer, open a tunnel to it first:</p>
+   <div class="cmd"><button type="button">Copy</button><pre><code>ssh -N -L 7001:127.0.0.1:7001 user@vm-host</code></pre></div>
+   <p>Then start the bridge:</p>
+   <div class="cmd"><button type="button">Copy</button><pre><code>python3 tools/sonar_bridge.py /dev/cu.usbmodemXXXX 127.0.0.1:7001</code></pre></div>
    <p>Or run the safety core on the Mac itself, straight off the serial port:</p>
    <div class="cmd"><button type="button">Copy</button><pre><code>./qnx/build/bike360 run --serial /dev/cu.usbmodemXXXX --web web/index.html --isolate 1</code></pre></div>
   </div>
   <div class="card">
-   <h3>Board on the PC (QNX owns the sensor)</h3>
-   <p>With usbipd-win installed on Windows, the board passes into WSL and then into the QNX VM as a second serial port. QNX's own serial driver reads it, with no Mac and no tunnel in the alarm path.</p>
-   <p class="done">Needs one install with an admin prompt on Windows. Ask Claude to set it up when the board is plugged in.</p>
+   <h3>What happens inside QNX</h3>
+   <p>QNX's own serial driver, <code>devc-ser8250</code>, presents that port as <code>/dev/ser2</code>. The safety core reads the sensor from it and writes the buzzer state back, so QNX's network stack is not on the alarm path.</p>
+   <p class="done">If the bridge or the cable drops, QNX reports "Sensor lost" and the board beeps on its own.</p>
   </div>
  </div>
 </section>

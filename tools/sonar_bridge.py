@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Relay the Arduino's serial port to a bike360d running elsewhere (e.g. QNX).
+"""Relay the Arduino's serial port to a Bike360 safety core running elsewhere (e.g. QNX).
 
-  python3 tools/sonar_bridge.py /dev/cu.usbmodem1101 192.168.2.50:7000
+  python3 tools/sonar_bridge.py /dev/cu.usbmodem1101 127.0.0.1:7001
 
 Bytes are passed through unchanged in both directions: lidar frames to the
 monitor, state bytes back to the board. The monitor validates every frame, so

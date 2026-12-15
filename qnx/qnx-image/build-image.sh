@@ -5,7 +5,7 @@
 #   ./qnx/qnx-image/build-image.sh          # from the repo root, on a Linux host (WSL2 works)
 #
 # Output VM lives in $QNXVM (default ~/qnxvm). Dashboard: http://localhost:8080,
-# sensor bridge: tcp 7000 (forwarded by runvm.sh).
+# sensor bridge: tcp 7001 -> COM2 -> /dev/ser2 (see runvm.sh).
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 QNXVM="${QNXVM:-$HOME/qnxvm}"
