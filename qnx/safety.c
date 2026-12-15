@@ -22,6 +22,13 @@
 #include <sys/socket.h>
 #include <termios.h>
 #include <unistd.h>
+#include <pthread.h>
+#include <sched.h>
+#include <time.h>
+#ifdef __QNXNTO__
+#include <sys/iomgr.h>
+#include <sys/neutrino.h>
+#endif
 
 static volatile sig_atomic_t stop;
 static void on_sig(int s) { (void)s; stop = 1; }
@@ -217,13 +224,230 @@ static void sensor_listen_try(core *c, double now) {
     b360_log("safety", "sensor bridge listener up on tcp %d", c->cfg->tcp_port);
 }
 
+/* ---- change pulses to /dev/bike360 ----
+ * A low-priority helper thread opens /dev/bike360 (open() is a blocking message to
+ * the resource manager, so the safety loop never does it). The safety loop only
+ * ever calls MsgSendPulse() on that connection, which never blocks. If the
+ * resource manager restarts, the send fails and the helper reconnects. */
+#ifdef __QNXNTO__
+static volatile int notify_fd = -1, notify_stale = -1;
+static core *notify_core;
+
+static void *notify_thread(void *arg) {
+    (void)arg;
+    for (;;) {
+        int st = __atomic_exchange_n(&notify_stale, -1, __ATOMIC_SEQ_CST);
+        if (st >= 0) close(st);
+        if (__atomic_load_n(&notify_fd, __ATOMIC_SEQ_CST) < 0) {
+            int fd = open("/dev/bike360", O_RDONLY);
+            if (fd >= 0) __atomic_store_n(&notify_fd, fd, __ATOMIC_SEQ_CST);
+        }
+        if (notify_core) {
+            b360_safety_begin(notify_core->pub);
+            notify_core->pub->notify_up = __atomic_load_n(&notify_fd, __ATOMIC_SEQ_CST) >= 0;
+            b360_safety_end(notify_core->pub);
+        }
+        usleep(500000);
+    }
+    return NULL;
+}
+
+static void notify_start(core *c) {
+    notify_core = c;
+    pthread_attr_t a;
+    pthread_attr_init(&a);
+    pthread_attr_setinheritsched(&a, PTHREAD_EXPLICIT_SCHED);
+    pthread_attr_setschedpolicy(&a, SCHED_RR);
+    struct sched_param sp = {0};
+    sp.sched_priority = 10;
+    pthread_attr_setschedparam(&a, &sp);
+    pthread_attr_setdetachstate(&a, PTHREAD_CREATE_DETACHED);
+    pthread_t t;
+    pthread_create(&t, &a, notify_thread, NULL);
+}
+
+static void notify_send(core *c) {
+    int fd = __atomic_load_n(&notify_fd, __ATOMIC_SEQ_CST);
+    if (fd < 0) return;
+    if (MsgSendPulse(fd, 21, _PULSE_CODE_MINAVAIL + B360_PULSE_CHANGED, (int)c->det.state) == -1) {
+        __atomic_store_n(&notify_fd, -1, __ATOMIC_SEQ_CST);
+        __atomic_store_n(&notify_stale, fd, __ATOMIC_SEQ_CST);
+        return;
+    }
+    b360_safety_begin(c->pub); c->pub->notify_pulses++; b360_safety_end(c->pub);
+}
+#else
+static void notify_start(core *c) { (void)c; }
+static void notify_send(core *c) { (void)c; }
+#endif
+
+/* ---- event handlers shared by both loops ---- */
+static const double TICK_MS = 10, CMD_EVERY_MS = 100;
+
+static void do_accept(core *c) {
+    int s = accept(c->listen_fd, NULL, NULL);
+    if (s < 0) return;
+    link_close(c, "replaced by new bridge");
+    fcntl(s, F_SETFL, fcntl(s, F_GETFL) | O_NONBLOCK);
+    c->fd = s;
+    b360_log("safety", "sensor bridge connected");
+}
+
+static int drain_link(core *c, double now) {
+    int changed = 0;
+    for (int i = 0; i < 16 && c->fd >= 0; ++i) {
+        uint8_t buf[512];
+        ssize_t r = read(c->fd, buf, sizeof buf);
+        if (r > 0) { changed |= feed(c, buf, (size_t)r, now); if ((size_t)r < sizeof buf) break; continue; }
+        if (r == 0 || (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR))
+            link_close(c, r == 0 ? "end of stream" : strerror(errno));
+        break;
+    }
+    return changed;
+}
+
+static int do_tick(core *c, double now, double *next_tick, double start) {
+    c->late_last = now - *next_tick;
+    if (c->late_last < 0) c->late_last = 0;
+    if (now - start > 2000 && c->late_last > c->late_max) c->late_max = c->late_last;
+    if (c->shm->super.hog_procs > 0) {
+        if (c->late_last > c->late_max_load) c->late_max_load = c->late_last;
+        static const double edges[] = B360_LATE_EDGES;
+        int b = 0;
+        while (b < B360_LATE_BUCKETS - 1 && c->late_last > edges[b]) b++;
+        b360_safety_begin(c->pub);
+        c->pub->load_ticks++;
+        c->pub->load_late_hist[b]++;
+        if (c->late_last > TICK_MS) c->pub->load_missed++;
+        b360_safety_end(c->pub);
+    }
+    det_state before = c->det.state;
+    det_tick(&c->det, now);
+    int changed = c->det.state != before;
+    if (changed) send_state(c);
+    *next_tick += TICK_MS;
+    if (*next_tick < now) *next_tick = now + TICK_MS;
+    publish(c);
+    return changed;
+}
+
+static void after_events(core *c, int changed, double now, double *next_cmd) {
+    if (changed) {
+        b360_safety_begin(c->pub); c->pub->state_changed_ms = now; b360_safety_end(c->pub);
+        notify_send(c);
+        b360_log("safety", "state -> %s", det_state_name(c->det.state));
+        publish(c);
+        *next_cmd = now + CMD_EVERY_MS;
+    }
+    if (now >= *next_cmd) { send_state(c); *next_cmd = now + CMD_EVERY_MS; }
+    log_events(c);
+}
+
+/* Portable loop: poll() with a timeout up to the next 10 ms tick. */
+static void poll_loop(core *c, double start) {
+    double next_tick = start, next_cmd = start;
+    b360_safety_begin(c->pub); c->pub->tick_source = 0; b360_safety_end(c->pub);
+    while (!stop) {
+        link_try_open(c);
+        sensor_listen_try(c, b360_now_ms());
+        struct pollfd fds[2];
+        int nf = 0, i_listen = -1, i_link = -1;
+        if (c->listen_fd >= 0) { fds[nf] = (struct pollfd){c->listen_fd, POLLIN, 0}; i_listen = nf++; }
+        if (c->fd >= 0) { fds[nf] = (struct pollfd){c->fd, POLLIN, 0}; i_link = nf++; }
+        double now = b360_now_ms();
+        int wait = (int)(next_tick - now);
+        poll(fds, (nfds_t)nf, wait < 0 ? 0 : wait);
+        now = b360_now_ms();
+        int changed = 0;
+        if (i_listen >= 0 && fds[i_listen].revents) do_accept(c);
+        if (i_link >= 0 && fds[i_link].revents && c->fd >= 0) changed |= drain_link(c, now);
+        if (now >= next_tick) changed |= do_tick(c, now, &next_tick, start);
+        after_events(c, changed, now, &next_cmd);
+    }
+}
+
+#ifdef __QNXNTO__
+/* QNX loop: the safety core is one thread blocked in MsgReceivePulse() on a private
+ * channel. A kernel timer delivers a pulse every 10 ms; ionotify() turns "sensor
+ * data ready" and "bridge connecting" into pulses on the same channel. Pulses
+ * carry the safety core's priority, so the kernel runs it at SCHED_FIFO 40 the
+ * moment either happens. */
+enum { P_TICK = _PULSE_CODE_MINAVAIL, P_IO };
+
+typedef struct { int fd; struct sigevent ev; int armed; } io_arm;
+
+static int arm(io_arm *a, int fd, int coid, int prio) {
+    if (a->fd != fd) {
+        if (a->fd >= 0) MsgUnregisterEvent(&a->ev);
+        a->fd = fd; a->armed = 0;
+        SIGEV_PULSE_INIT(&a->ev, coid, prio, P_IO, fd);
+        MsgRegisterEvent(&a->ev, fd);   /* QNX 8: events handed to a server are registered first */
+    }
+    if (fd < 0 || a->armed) return 0;
+    int r = ionotify(fd, _NOTIFY_ACTION_POLLARM, _NOTIFY_COND_INPUT, &a->ev);
+    if (r == -1) return -1;
+    if (r & _NOTIFY_COND_INPUT) return 2;   /* already readable: handle now, arm again after */
+    a->armed = 1;
+    return 0;
+}
+
+static int pulse_loop(core *c, double start, int prio) {
+    if (prio <= 0) prio = 10;
+    int chid = ChannelCreate(_NTO_CHF_PRIVATE);
+    int coid = chid == -1 ? -1 : ConnectAttach(0, 0, chid, _NTO_SIDE_CHANNEL, 0);
+    struct sigevent tev;
+    SIGEV_PULSE_INIT(&tev, coid, prio, P_TICK, 0);
+    timer_t tid;
+    if (coid == -1 || timer_create(CLOCK_MONOTONIC, &tev, &tid) == -1) return -1;
+    struct itimerspec its = {{0, (long)(TICK_MS * 1e6)}, {0, (long)(TICK_MS * 1e6)}};
+    double next_tick = b360_now_ms() + TICK_MS, next_cmd = start;
+    if (timer_settime(tid, 0, &its, NULL) == -1) return -1;
+    b360_safety_begin(c->pub); c->pub->tick_source = 1; b360_safety_end(c->pub);
+    b360_log("safety", "event loop: kernel timer pulse every %.0f ms + ionotify pulses, one MsgReceivePulse() at priority %d", TICK_MS, prio);
+    io_arm al = {-1, {0}, 0}, ak = {-1, {0}, 0};
+    while (!stop) {
+        double now = b360_now_ms();
+        int changed = 0;
+        /* arm I/O pulses; anything already readable is handled right away */
+        for (int guard = 0; guard < 8; ++guard) {
+            int ra = arm(&al, c->listen_fd, coid, prio);
+            if (ra == 2) { do_accept(c); continue; }
+            int rk = arm(&ak, c->fd, coid, prio);
+            if (rk == 2) { changed |= drain_link(c, b360_now_ms()); continue; }
+            break;
+        }
+        if (changed) after_events(c, changed, b360_now_ms(), &next_cmd);
+        struct _pulse pl;
+        if (MsgReceivePulse(chid, &pl, sizeof pl, NULL) == -1) {
+            if (errno == EINTR) continue;
+            b360_log("safety", "MsgReceivePulse: %s", strerror(errno));
+            return -1;
+        }
+        now = b360_now_ms();
+        changed = 0;
+        if (pl.code == P_IO) {
+            int fd = pl.value.sival_int;
+            if (fd == al.fd) { al.armed = 0; if (fd == c->listen_fd) do_accept(c); }
+            if (fd == ak.fd) { ak.armed = 0; if (fd == c->fd) changed |= drain_link(c, now); }
+        } else if (pl.code == P_TICK) {
+            link_try_open(c);
+            sensor_listen_try(c, now);
+            changed |= do_tick(c, now, &next_tick, start);
+        }
+        after_events(c, changed, now, &next_cmd);
+    }
+    return 0;
+}
+#endif
+
 int b360_safety_main(const b360_config *cfg) {
     static core c;
     memset(&c, 0, sizeof c);
     c.cfg = cfg; c.fd = -1; c.listen_fd = -1;
     c.shm = b360_shm_open(0);
     if (!c.shm) { b360_log("safety", "shared memory not found: start with `bike360 run`"); return 1; }
-    c.pub = &c.shm->safety;
+    c.pub = b360_safety_map(1);
+    if (!c.pub) { b360_log("safety", "safety state not found"); return 1; }
     signal(SIGPIPE, SIG_IGN);
     signal(SIGTERM, on_sig);
     signal(SIGINT, on_sig);
@@ -247,70 +471,19 @@ int b360_safety_main(const b360_config *cfg) {
     if (cfg->tcp_port) b360_log("safety", "waiting for sensor bridge on tcp %d", cfg->tcp_port);
     double start = b360_now_ms();
     det_init(&c.det, cfg->det, start);
-    b360_safety_begin(c.pub); c.pub->armed_ms = start; b360_safety_end(c.pub);
+    notify_start(&c);
+    int locked = b360_lockdown_safety() == 0;
+    b360_safety_begin(c.pub); c.pub->armed_ms = start; c.pub->locked_down = locked; b360_safety_end(c.pub);
     b360_log("safety", "safety core up (pid %d), alert < %.2f m, stale %.0f ms", (int)getpid(),
              cfg->det.alert_m, cfg->det.stale_ms);
-
-    const double tick = 10, cmd_every = 100;
-    double next_tick = start, next_cmd = start;
-    while (!stop) {
-        link_try_open(&c);
-        sensor_listen_try(&c, b360_now_ms());
-        struct pollfd fds[2];
-        int nf = 0, i_listen = -1, i_link = -1;
-        if (c.listen_fd >= 0) { fds[nf] = (struct pollfd){c.listen_fd, POLLIN, 0}; i_listen = nf++; }
-        if (c.fd >= 0) { fds[nf] = (struct pollfd){c.fd, POLLIN, 0}; i_link = nf++; }
-        double now = b360_now_ms();
-        int wait = (int)(next_tick - now);
-        if (wait < 0) wait = 0;
-        poll(fds, (nfds_t)nf, wait);
-        now = b360_now_ms();
-        int changed = 0;
-        if (i_listen >= 0 && fds[i_listen].revents) {
-            int s = accept(c.listen_fd, NULL, NULL);
-            if (s >= 0) {
-                link_close(&c, "replaced by new bridge");
-                fcntl(s, F_SETFL, fcntl(s, F_GETFL) | O_NONBLOCK);
-                c.fd = s;
-                b360_log("safety", "sensor bridge connected");
-            }
-        }
-        if (i_link >= 0 && fds[i_link].revents) {
-            uint8_t buf[512];
-            ssize_t r = read(c.fd, buf, sizeof buf);
-            if (r > 0) changed = feed(&c, buf, (size_t)r, now);
-            else if (r == 0 || (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR))
-                link_close(&c, r == 0 ? "end of stream" : strerror(errno));
-        }
-        if (now >= next_tick) {
-            c.late_last = now - next_tick;
-            if (now - start > 2000 && c.late_last > c.late_max) c.late_max = c.late_last;
-            if (c.shm->super.hog_procs > 0) {
-                if (c.late_last > c.late_max_load) c.late_max_load = c.late_last;
-                static const double edges[] = B360_LATE_EDGES;
-                int b = 0;
-                while (b < B360_LATE_BUCKETS - 1 && c.late_last > edges[b]) b++;
-                b360_safety_begin(c.pub);
-                c.pub->load_ticks++;
-                c.pub->load_late_hist[b]++;
-                if (c.late_last > tick) c.pub->load_missed++;
-                b360_safety_end(c.pub);
-            }
-            det_state before = c.det.state;
-            det_tick(&c.det, now);
-            if (c.det.state != before) { send_state(&c); changed = 1; }
-            next_tick += tick;
-            if (next_tick < now) next_tick = now + tick;
-            publish(&c);
-        }
-        if (changed) {
-            b360_log("safety", "state -> %s", det_state_name(c.det.state));
-            publish(&c);
-            next_cmd = now + cmd_every;
-        }
-        if (now >= next_cmd) { send_state(&c); next_cmd = now + cmd_every; }
-        log_events(&c);
-    }
+#ifdef __QNXNTO__
+    if (pulse_loop(&c, start, prio) == 0) goto done;
+    b360_log("safety", "timer pulses unavailable, falling back to poll()");
+#endif
+    poll_loop(&c, start);
+#ifdef __QNXNTO__
+done:
+#endif
     if (c.fd >= 0) close(c.fd);
     if (c.log) fclose(c.log);
     return 0;

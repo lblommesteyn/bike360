@@ -281,6 +281,15 @@ svg.chart{display:block;width:100%;height:110px}
     <div class="lead" style="margin:10px 2px 0;font-size:12.5px">The status card above stays live while you break things. The buzzer never misses a beat.</div>
   </div>
   <div class="box">
+    <h3><span>Least privilege</span><span id="sbxLbl"></span></h3>
+    <div class="kv">
+      <div><span>Dashboard runs as</span><span id="sbxUid">--</span></div>
+      <div><span>Forbidden actions refused</span><span id="sbxN">--</span></div>
+      <div><span>Safety core abilities</span><span id="sbxSafe">--</span></div>
+    </div>
+    <div class="lead" id="sbxDetail" style="margin:8px 2px 0;font-size:12px"></div>
+  </div>
+  <div class="box">
     <h3><span>Safety loop timing</span><span id="jitLbl"></span></h3>
     <svg class="chart" id="jitChart" viewBox="0 0 300 110" preserveAspectRatio="none"></svg>
     <div class="kv" style="margin-top:8px">
@@ -290,6 +299,8 @@ svg.chart{display:block;width:100%;height:110px}
       <div><span>Loop delay worst</span><span id="jMax">--</span></div>
       <div><span>Storm worst</span><span id="jLoad">--</span></div>
       <div><span>Armed after boot</span><span id="hBoot">--</span></div>
+      <div><span>Safety tick</span><span id="hTick">--</span></div>
+      <div><span>/dev/bike360 push</span><span id="hPush">--</span></div>
     </div>
   </div>
   <div class="box" id="traceBox">
@@ -4357,6 +4368,14 @@ function renderSystem() {
   $("jMax").textContent = `${sf.loop_late_max_ms.toFixed(2)} ms`;
   $("jLoad").textContent = sf.loop_late_max_load_ms > 0 ? `${sf.loop_late_max_load_ms.toFixed(2)} ms` : "no storm yet";
   $("hBoot").textContent = sp.os.startsWith("QNX") && sf.armed_since_boot_s != null ? `${sf.armed_since_boot_s.toFixed(2)} s` : "--";
+  $("hTick").textContent = sf.tick_source === "qnx_timer_pulse" ? "QNX timer pulse, 10 ms" : sf.tick_source ? "poll(), 10 ms" : "--";
+  $("hPush").textContent = sp.dev_pulses ? `${Math.round(sp.dev_notify_us_p50 || sp.dev_notify_us_last)} µs median, client ${sp.dev_wakes ? Math.round(sp.dev_wake_us_p50) + " µs" : "--"}` : sf.notify_up ? "connected" : "--";
+  const dx = s.dash || {};
+  $("sbxLbl").textContent = dx.sandbox_checks ? (dx.sandbox_refused === dx.sandbox_checks ? "sandbox holds" : "SANDBOX GAP") : "";
+  $("sbxUid").textContent = dx.sandbox_uid > 0 ? `uid ${dx.sandbox_uid} (not root)` : dx.uid != null ? `uid ${dx.uid}` : "--";
+  $("sbxN").textContent = dx.sandbox_checks ? `${dx.sandbox_refused} of ${dx.sandbox_checks}` : "needs QNX";
+  $("sbxSafe").textContent = sf.locked_down ? "fork, spawn, setuid locked" : "--";
+  $("sbxDetail").textContent = dx.sandbox_detail || "";
   $("hLink").textContent = s.link ? "up" : "down";
   $("hFrames").textContent = sf.frames.toLocaleString();
   $("hCrc").textContent = sf.crc_errors;

@@ -74,6 +74,8 @@ int b360_super_main(const b360_config *cfg, const char *self, int argc, char **a
     b360_shared *shm = b360_shm_open(1);
     if (!shm) { perror("shm_open"); return 1; }
     b360_super *sp = &shm->super;
+    const b360_safety *saf = b360_safety_map(2);
+    if (!saf) { perror("safety shm"); return 1; }
     sp->pid = getpid();
     sp->started_ms = b360_now_ms();
     struct utsname u;
@@ -178,7 +180,7 @@ int b360_super_main(const b360_config *cfg, const char *self, int argc, char **a
         /* safety-core kill test: measure kill -> new core armed, and kill -> first sensor frame */
         if (sp->safety_kill_ms > 0) {
             b360_safety snap;
-            b360_safety_read(&shm->safety, &snap);
+            b360_safety_read(saf, &snap);
             if (snap.pid == sp->safety_pid && snap.armed_ms > sp->safety_kill_ms) {
                 if (sp->safety_rearm_ms == 0) {
                     sp->safety_rearm_ms = snap.armed_ms - sp->safety_kill_ms;
@@ -263,6 +265,7 @@ int b360_super_main(const b360_config *cfg, const char *self, int argc, char **a
     kill(sp->safety_pid, SIGTERM);
     while (waitpid(-1, NULL, 0) > 0) { }
     shm_unlink(B360_SHM_NAME);
+    b360_safety_unlink();
     return 0;
 }
 

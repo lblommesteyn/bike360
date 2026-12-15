@@ -20,8 +20,8 @@ A cheap sensor is easy. A warning that keeps working when the app crashes is the
 
 ![Two worlds on one QNX system: the safety core alone on CPU 3 with the sensor and buzzer; dashboard, supervisor and everything else on CPUs 0 to 2](docs/img/architecture.jpg)
 
-- **Safety core** (`qnx/safety.c`): the only process on the alarm path. Reads lidar-format frames from the sensor at 16 Hz, runs the close-pass detector, sends the alarm state straight back to the buzzer. `SCHED_FIFO` 40, alone on CPU 3, started from the QNX boot image.
-- **Dashboard** (`qnx/dash.c`): serves the 3D phone UI over HTTP and server-sent events. Capped at 15% CPU with `SCHED_SPORADIC`. Allowed to fail.
+- **Safety core** (`qnx/safety.c`): the only process on the alarm path. Reads lidar-format frames from the sensor at 16 Hz, runs the close-pass detector, sends the alarm state straight back to the buzzer. `SCHED_FIFO` 40, alone on CPU 3, started from the QNX boot image, driven entirely by kernel pulses.
+- **Dashboard** (`qnx/dash.c`): serves the 3D phone UI over HTTP and server-sent events. Capped at 15% CPU with `SCHED_SPORADIC`, runs as an unprivileged user with its abilities locked. Allowed to fail.
 - **Supervisor** (`qnx/super.c`): owns shared memory, restarts anything that crashes, kills a dashboard that stops heartbeating, runs the chaos tools.
 - **`/dev/bike360`** (`qnx/resmgr.c`): a QNX resource manager. `cat` it, or `select()` on it to wake on every alarm change.
 
@@ -29,11 +29,14 @@ The safety core reads nothing the dashboard writes, so a crashed, frozen or misb
 
 | QNX feature | Where | What it does |
 |---|---|---|
+| Pulse-driven safety core | `qnx/safety.c` `pulse_loop` | One thread in `MsgReceivePulse()`: a `timer_create(SIGEV_PULSE)` 10 ms tick plus `ionotify()` pulses for sensor input, all at priority 40. |
+| Least privilege | `qnx/sandbox.c`, `procnto -P20` | Dashboard runs as uid 1000 with `procmgr_ability()` locks; unprivileged threads capped at priority 20. Self-test: **6 of 6** attacks on the safety core refused. Safety core locks away fork, spawn and setuid after start-up. |
+| Read-only safety state | `qnx/bike360_shm.c` | The safety core's state is its own root-owned shared-memory object; everyone else maps it read-only. |
 | Boot image start | `qnx/qnx-image/ifs_files.custom`, `ifs_start.custom` | Safety core runs from the IFS before filesystems and networking. **Armed under 1 s after kernel start** (0.91 to 0.97 s). |
 | Core isolation (thread runmask) | `qnx/isolation.c` `b360_pin_safety`, `b360_pin_others` | Safety core alone on CPU 3, everything else on CPUs 0 to 2, via `ThreadCtl(_NTO_TCTL_RUNMASK_GET_AND_SET_INHERIT)` within QNX 8 scheduler clusters. |
 | Sporadic scheduling | `qnx/isolation.c` `b360_set_sporadic` | Dashboard gets 15 ms CPU per 100 ms at normal priority, then drops to background. |
 | Real-time priority | `qnx/safety.c`, `qnx/main.c` | Safety core `SCHED_FIFO` 40 on a 10 ms deterministic tick. |
-| Resource manager + message passing | `qnx/resmgr.c` | `/dev/bike360` with `read` and `ionotify`/`select`; `bike360 watch` is a client. |
+| Resource manager + message passing | `qnx/resmgr.c` | `/dev/bike360` with `read` and `ionotify`/`select`. The safety core pushes a `MsgSendPulse()` on every alarm change: clients wake **0.33 ms** (median) after it. |
 | Microkernel process isolation | `qnx/super.c` | Crashed or frozen dashboard is replaced; the safety core never stops. |
 | Kernel tracing | `qnx/super.c` (`tracelogger`), `tools/kev_timeline.py` | Records a kernel trace during a CPU storm and shows per-CPU scheduling in the app. |
 
@@ -46,16 +49,18 @@ Measured on QNX 8.0 (x86_64, QEMU with KVM, 4 vCPUs). Raw data in [`docs/results
 | Sensor frame to alarm decision | **0.16 ms** p50, real Arduino sensor |
 | Dashboard crash, then serving again | **0.3 s**; safety core untouched |
 | Frozen dashboard | killed and replaced in about 2 s |
-| Close pass during a CPU storm on every core | caught (0.62 to 0.75 m); worst safety-loop delay 1.1 to 3.8 ms across runs |
+| Close pass during a CPU storm on every core | caught (0.62 to 0.75 m); worst safety-loop delay 1.5 ms on the pulse-driven build (1.1 to 3.8 ms on earlier builds) |
+| Dashboard sandbox self-test | **6 of 6** attacks on the safety core refused by the kernel |
+| Alarm change to a `/dev/bike360` client waking | **0.33 ms** median (was up to 10 ms with polling) |
 | Kernel trace during the storm | **0.0%** of storm time on CPU 3; safety wake-up p99 **11.2 µs** |
-| `kill -9` the safety core itself, 100 times | **100 / 100** re-armed, 14.3 ms p50, 23.5 ms worst |
+| `kill -9` the safety core itself, 100 times | **100 / 100** re-armed, 14.6 ms p50, 16.6 ms worst |
 | Real hardware, alarm active | 6 dashboard crashes + 1 freeze: safety core never restarted, alarm held, sensor frames never stopped |
 
 **With and without the protections.** Same 20 s storm, safety core restarted in each configuration (`tools/isolation_ab.py`):
 
 ![Deadlines missed in 20 seconds: 0 with core isolation and real-time priority, 0 with priority only, 534 with neither](docs/img/isolation-ab.jpg)
 
-Real-time priority alone already keeps every deadline on QNX; core isolation tightens the tail (p99 lateness 0.2 ms vs 1 ms) and keeps the safety CPU completely free of storm work.
+Real-time priority alone already keeps every deadline on QNX, and core isolation keeps the safety CPU completely free of storm work. The chart is from the earlier `poll()` loop; after moving the safety core onto kernel timer pulses, even the unprotected configuration missed only 2 of 2,000 ticks (`docs/results/isolation_ab_qnx_v2.json`).
 
 `tools/chaos_test.py` runs the crash, freeze, storm and kill tests against any running system and passes 10/10 on QNX. GitHub Actions runs the whole-system chaos test on every push against the simulated sensor.
 

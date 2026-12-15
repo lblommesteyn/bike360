@@ -15,8 +15,14 @@
 #include <sys/types.h>
 
 #define B360_SHM_NAME "/bike360_state"
+/* The safety core's published state lives in its own object: root-owned, mode 0644.
+ * Only the safety core maps it writable; everyone else (dashboard included) maps it
+ * read-only, so the kernel refuses any write to it from outside the safety core. */
+#define B360_SAFETY_NAME "/bike360_safety"
 #define B360_MAGIC 0xB1C3600Du
 #define B360_LAT_RING 256
+/* pulse code offset the safety core sends to /dev/bike360 on every alarm change: _PULSE_CODE_MINAVAIL + this */
+#define B360_PULSE_CHANGED 7
 #define B360_LATE_BUCKETS 12
 /* upper bucket edges in ms; the last bucket is everything above 50 ms */
 #define B360_LATE_EDGES {0.05, 0.1, 0.2, 0.5, 1, 2, 3, 5, 10, 20, 50}
@@ -39,6 +45,11 @@ typedef struct {
     double loop_late_max_load_ms;  /* worst loop delay while chaos load was running */
     double armed_ms;               /* monotonic clock when the detector loop started (time since boot on QNX) */
     double first_frame_ms;         /* first valid sensor frame after this process started, 0 until then */
+    double state_changed_ms;       /* last alarm-state change (for /dev/bike360 wake-up latency) */
+    int tick_source;               /* 0 poll() timeout, 1 QNX timer pulse */
+    int locked_down;               /* abilities it no longer needs were dropped after start-up */
+    int notify_up;                 /* connected to /dev/bike360 for change pulses */
+    uint32_t notify_pulses;
     /* every 10 ms tick while chaos load runs: how late it was (histogram, edges in B360_LATE_EDGES) */
     uint32_t load_ticks, load_missed;   /* missed = later than one full tick period */
     uint32_t load_late_hist[B360_LATE_BUCKETS];
@@ -70,6 +81,11 @@ typedef struct {
     /* safety-core kill test: when it was killed, how long until the new one was armed / had sensor data */
     uint32_t safety_kills;
     double safety_kill_ms, safety_rearm_ms, safety_sensor_back_ms;
+    /* /dev/bike360 push notification: safety core pulse -> resource manager -> client */
+    uint32_t dev_pulses, dev_wakes;
+    double dev_notify_us_last, dev_notify_us_max;   /* alarm change -> resource manager handled the pulse */
+    double dev_wake_us_last, dev_wake_us_max;       /* alarm change -> a select() client read the new state */
+    double dev_notify_us_p50, dev_wake_us_p50;      /* medians over the last 128 changes */
 } b360_super;
 
 typedef struct {
@@ -81,18 +97,28 @@ typedef struct {
     uint32_t hog_request_seq;
     uint32_t trace_request_seq;   /* record a kernel trace while the chaos load runs */
     uint32_t safety_kill_seq;     /* SIGKILL the safety core (restart test) */
+    /* dashboard sandbox self-test (it reports on itself; the checks are attempts the kernel must refuse) */
+    int sandbox_uid, sandbox_checks, sandbox_refused;
+    char sandbox_detail[400];
     uint32_t mode_request_seq;
     int mode_request;
 } b360_dash;
 
 typedef struct {
     uint32_t magic, version;
-    b360_safety safety;
     b360_super super;
     b360_dash dash;
 } b360_shared;
 
 b360_shared *b360_shm_open(int create);
+/* mode 0: read-only mapping, 1: writable (safety core only), 2: create (supervisor; maps read-only) */
+b360_safety *b360_safety_map(int mode);
+void b360_safety_unlink(void);
+
+/* sandbox.c: least privilege on QNX (report "not available" elsewhere) */
+int b360_sandbox_dash(int uid, int gid);
+int b360_sandbox_selftest(const b360_safety *saf, pid_t safety_pid, char *out, size_t cap, int *checks);
+int b360_lockdown_safety(void);
 double b360_now_ms(void);
 /* seqlock helpers */
 void b360_safety_begin(b360_safety *s);

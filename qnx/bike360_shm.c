@@ -37,13 +37,33 @@ b360_shared *b360_shm_open(int create) {
     if (create) {
         memset(s, 0, sizeof *s);
         s->magic = B360_MAGIC;
-        s->version = 2;
+        s->version = 3;
     } else if (s->magic != B360_MAGIC) {
         munmap(p, sizeof *s);
         return NULL;
     }
     return s;
 }
+
+b360_safety *b360_safety_map(int mode) {
+    int fd;
+    if (mode == 2) {
+        shm_unlink(B360_SAFETY_NAME);
+        fd = shm_open(B360_SAFETY_NAME, O_RDWR | O_CREAT | O_EXCL, 0644);
+        if (fd < 0) return NULL;
+        fchmod(fd, 0644);   /* not affected by umask: readable by all, writable only by its root owner */
+        if (ftruncate(fd, sizeof(b360_safety))) { close(fd); return NULL; }
+        close(fd);
+        mode = 0;
+    }
+    fd = shm_open(B360_SAFETY_NAME, mode == 1 ? O_RDWR : O_RDONLY, 0);
+    if (fd < 0) return NULL;
+    void *p = mmap(NULL, sizeof(b360_safety), mode == 1 ? PROT_READ | PROT_WRITE : PROT_READ, MAP_SHARED, fd, 0);
+    close(fd);
+    return p == MAP_FAILED ? NULL : p;
+}
+
+void b360_safety_unlink(void) { shm_unlink(B360_SAFETY_NAME); }
 
 void b360_safety_begin(b360_safety *s) {
     __atomic_fetch_add(&s->seq, 1, __ATOMIC_ACQ_REL);

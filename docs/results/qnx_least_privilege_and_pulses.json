@@ -1,0 +1,27 @@
+{
+ "build": "QNX 8.0, x86_64 QEMU/KVM 4 vCPUs, procnto -P20, pulse-driven safety core, sandboxed dashboard",
+ "sandbox": {
+  "dashboard_uid": 1000,
+  "refused": 6,
+  "checks": 6,
+  "detail": "write the safety state: Operation not permitted; make the safety mapping writable: Permission denied; outrank the safety core (FIFO 41): Operation not permitted; signal the safety core: Operation not permitted; become root: Operation not permitted; take I/O privileges: Operation not permitted"
+ },
+ "safety_lockdown": "fork, spawn, pathspace, mem_phys, io, interrupt and setuid abilities denied and locked",
+ "tick_source": "kernel timer pulse every 10 ms + ionotify pulses, one MsgReceivePulse() at priority 40",
+ "dev_bike360_push": {
+  "changes_timed": 14,
+  "pulse_handled_us_p50": 286,
+  "pulse_handled_us_max": 679,
+  "client_awake_us_p50": 329,
+  "client_awake_us_max": 709,
+  "previous_design": "10 ms polling timer in the resource manager: up to 10 ms"
+ },
+ "chaos_test": "docs/results/chaos_qnx_v2.json (10/10; storm worst 1.49 ms; 100/100 kills re-armed, 14.6 ms p50, 16.6 ms max)",
+ "isolation_ab": "docs/results/isolation_ab_qnx_v2.json (full: 0 missed, worst 1.04 ms; FIFO only: 0 missed, worst 0.45 ms; neither: 2 of 2,000 missed, worst 77 ms)",
+ "console": [
+  "safety lockdown: fork, spawn, pathspace, mem_phys, io, interrupt and setuid abilities denied and locked",
+  "safety event loop: kernel timer pulse every 10 ms + ionotify pulses, one MsgReceivePulse() at priority 40",
+  "dash sandbox: now uid 1000; priority, signal, pathspace, mem_phys, io, interrupt and setuid abilities denied and locked",
+  "dash sandbox self-test: 6 of 6 forbidden actions refused"
+ ]
+}

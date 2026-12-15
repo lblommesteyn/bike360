@@ -7,7 +7,8 @@
  *     select()/poll() on an open fd         # wakes on the next state change
  *
  * Every open, read and select is a QNX native message to this process, which
- * reads the safety core's published snapshot. It runs outside the safety core
+ * reads the safety core's published snapshot. The safety core pushes a pulse to
+ * this process on every alarm change (MsgSendPulse never blocks the sender). It runs outside the safety core
  * at normal priority on the non-reserved CPUs: a client that misbehaves, or
  * this process crashing, cannot delay the alarm. The supervisor restarts it.
  *
@@ -23,6 +24,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/dispatch.h>
 #include <sys/iofunc.h>
@@ -34,16 +36,31 @@
 #define DEV_PATH "/dev/bike360"
 
 static b360_shared *shm;
+static const b360_safety *saf;
 static iofunc_attr_t attr;
 static iofunc_notify_t notify[3];
 static char line[256];
 static size_t line_len;
 static int last_state = -1;
 static uint32_t last_events;
+static double pending_wake_ms;   /* alarm change that the last notify announced; the next read measures wake-up */
+
+#define RING 128
+typedef struct { double v[RING]; unsigned n; } ring;
+static ring r_notify, r_wake;
+static int cmpd(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return x < y ? -1 : x > y; }
+static double ring_add(ring *r, double v) {
+    r->v[r->n++ % RING] = v;
+    unsigned k = r->n < RING ? r->n : RING;
+    double tmp[RING];
+    memcpy(tmp, r->v, k * sizeof *tmp);
+    qsort(tmp, k, sizeof *tmp, cmpd);
+    return tmp[k / 2];
+}
 
 static void format_line(void) {
     b360_safety s;
-    b360_safety_read(&shm->safety, &s);
+    b360_safety_read(saf, &s);
     const detector *d = &s.det;
     uint32_t passes = d->events_len ? det_event_at(d, 0)->id : 0;
     /* range: "--" when nothing is in range, so the line stays one token per field */
@@ -77,6 +94,14 @@ static int io_read(resmgr_context_t *ctp, io_read_t *msg, RESMGR_OCB_T *rocb) {
     if (st != EOK) return st;
     if ((msg->i.xtype & _IO_XTYPE_MASK) != _IO_XTYPE_NONE) return ENOSYS;
     if (ocb->offset == 0) format_line();
+    if (pending_wake_ms > 0 && ocb->offset == 0) {
+        double us = (b360_now_ms() - pending_wake_ms) * 1000.0;
+        pending_wake_ms = 0;
+        shm->super.dev_wakes++;
+        shm->super.dev_wake_us_last = us;
+        if (us > shm->super.dev_wake_us_max) shm->super.dev_wake_us_max = us;
+        shm->super.dev_wake_us_p50 = ring_add(&r_wake, us);
+    }
     size_t off = (size_t)ocb->offset;
     size_t n = off < line_len ? line_len - off : 0;
     if (n > msg->i.nbytes) n = msg->i.nbytes;
@@ -96,23 +121,48 @@ static int io_notify(resmgr_context_t *ctp, io_notify_t *msg, RESMGR_OCB_T *ocb)
     return iofunc_notify(ctp, msg, notify, _NOTIFY_COND_OUTPUT, NULL, NULL);
 }
 
-/* 10 ms pulse: wake select() clients when the published alarm state changes */
-static int on_tick(message_context_t *ctp, int code, unsigned flags, void *handle) {
-    (void)ctp; (void)code; (void)flags; (void)handle;
+/* Wake select() clients when the published alarm state changes. Normally the
+ * safety core pushes a pulse on every change; a 250 ms timer is only a fallback
+ * for when it is not connected yet. */
+static void check_and_notify(int from_pulse) {
     b360_safety s;
-    b360_safety_read(&shm->safety, &s);
+    b360_safety_read(saf, &s);
     uint32_t ev = s.det.events_len ? det_event_at(&s.det, 0)->id : 0;
+    if (from_pulse && s.state_changed_ms > 0) {
+        double us = (b360_now_ms() - s.state_changed_ms) * 1000.0;
+        shm->super.dev_pulses++;
+        shm->super.dev_notify_us_last = us;
+        if (us > shm->super.dev_notify_us_max) shm->super.dev_notify_us_max = us;
+        shm->super.dev_notify_us_p50 = ring_add(&r_notify, us);
+    }
     if ((int)s.det.state != last_state || ev != last_events) {
+        int state_changed = (int)s.det.state != last_state;
         last_state = (int)s.det.state;
         last_events = ev;
-        if (IOFUNC_NOTIFY_INPUT_CHECK(notify, 1, 0)) iofunc_notify_trigger(notify, 1, IOFUNC_NOTIFY_INPUT);
+        if (IOFUNC_NOTIFY_INPUT_CHECK(notify, 1, 0)) {
+            /* only time wake-ups for real state changes announced by a pulse */
+            pending_wake_ms = from_pulse && state_changed ? s.state_changed_ms : 0;
+            iofunc_notify_trigger(notify, 1, IOFUNC_NOTIFY_INPUT);
+        }
     }
+}
+
+static int on_change(message_context_t *ctp, int code, unsigned flags, void *handle) {
+    (void)ctp; (void)code; (void)flags; (void)handle;
+    check_and_notify(1);
+    return 0;
+}
+
+static int on_tick(message_context_t *ctp, int code, unsigned flags, void *handle) {
+    (void)ctp; (void)code; (void)flags; (void)handle;
+    check_and_notify(0);
     return 0;
 }
 
 int b360_resmgr_main(void) {
     shm = b360_shm_open(0);
-    if (!shm) { b360_log("dev", "shared memory not found"); return 1; }
+    saf = b360_safety_map(0);
+    if (!shm || !saf) { b360_log("dev", "shared memory not found"); return 1; }
     b360_pin_others("dev");
     dispatch_t *dpp = dispatch_create();
     if (!dpp) { b360_log("dev", "dispatch_create: %s", strerror(errno)); return 1; }
@@ -136,7 +186,10 @@ int b360_resmgr_main(void) {
         return 1;
     }
 
-    /* periodic pulse into our own channel drives change notification */
+    /* the safety core's change pulse arrives on our channel through its open of /dev/bike360 */
+    if (pulse_attach(dpp, 0, _PULSE_CODE_MINAVAIL + B360_PULSE_CHANGED, on_change, NULL) == -1)
+        b360_log("dev", "change pulse: %s", strerror(errno));
+    /* fallback timer for when the safety core is not connected */
     int code = pulse_attach(dpp, MSG_FLAG_ALLOC_PULSE, 0, on_tick, NULL);
     int coid = message_connect(dpp, MSG_FLAG_SIDE_CHANNEL);
     struct sigevent ev;
@@ -146,7 +199,7 @@ int b360_resmgr_main(void) {
         b360_log("dev", "change-notify timer: %s", strerror(errno));
         return 1;
     }
-    struct itimerspec it = {{0, 10 * 1000000L}, {0, 10 * 1000000L}};
+    struct itimerspec it = {{0, 250 * 1000000L}, {0, 250 * 1000000L}};
     timer_settime(tid, 0, &it, NULL);
 
     shm->super.dev_pid = getpid();

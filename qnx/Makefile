@@ -34,7 +34,7 @@ build/qnx/bike360d: $(DAEMON) detector.h lidar_packet.h
 	mkdir -p build/qnx
 	$(QCC) -V$(QNX_VARIANT) -D_QNX_SOURCE $(CFLAGS) $(DAEMON) -lsocket -lm -o $@
 
-SYSTEM = isolation.c resmgr.c main.c safety.c dash.c super.c bike360_shm.c detector.c lidar_packet.c
+SYSTEM = isolation.c sandbox.c resmgr.c main.c safety.c dash.c super.c bike360_shm.c detector.c lidar_packet.c
 SYSTEM_H = bike360_common.h bike360_shm.h detector.h lidar_packet.h
 
 build/bike360: $(SYSTEM) $(SYSTEM_H) | build

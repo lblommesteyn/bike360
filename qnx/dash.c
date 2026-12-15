@@ -39,6 +39,7 @@ static client cl[MAX_CLIENTS];
 static char *page;
 static size_t page_len;
 static b360_shared *shm;
+static const b360_safety *saf;   /* read-only mapping of the safety core's state */
 static int pending_crash, pending_hang;
 
 static void cclose(client *c) { if (c->fd >= 0) close(c->fd); c->fd = -1; }
@@ -72,7 +73,7 @@ static int cmp_d(const void *a, const void *b) {
 
 static size_t state_json(char *o, size_t cap) {
     static b360_safety s;
-    b360_safety_read(&shm->safety, &s);
+    b360_safety_read(saf, &s);
     b360_super sp = shm->super;
     double t = b360_now_ms();
     const detector *d = &s.det;
@@ -133,12 +134,13 @@ static size_t state_json(char *o, size_t cap) {
     PUT("]},\"safety\":{\"alive\":%s,\"pid\":%d,\"uptime_s\":%.1f,\"heartbeat_age_ms\":%.0f,\"sched_fifo\":%s,"
         "\"priority\":%d,\"frames\":%llu,\"crc_errors\":%llu,\"invalid_frames\":%llu,\"link_drops\":%llu,"
         "\"proc_us_last\":%.1f,\"proc_us_max\":%.1f,\"loop_late_last_ms\":%.2f,\"loop_late_max_ms\":%.2f,\"loop_late_max_load_ms\":%.2f,"
-        "\"armed_since_boot_s\":%.3f,\"load_ticks\":%u,\"load_missed\":%u,\"load_late_hist\":[%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u],"
+        "\"armed_since_boot_s\":%.3f,\"tick_source\":\"%s\",\"locked_down\":%s,\"notify_up\":%s,\"notify_pulses\":%u,\"load_ticks\":%u,\"load_missed\":%u,\"load_late_hist\":[%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u],"
         "\"source\":\"%s\"},",
         alive ? "true" : "false", (int)s.pid, s.started_ms > 0 ? (t - s.started_ms) / 1000.0 : 0, hb_age,
         s.sched_fifo ? "true" : "false", s.priority, (unsigned long long)s.frames, (unsigned long long)s.crc_errors,
         (unsigned long long)s.invalid_frames, (unsigned long long)s.link_drops, s.proc_us_last, s.proc_us_max,
-        s.loop_late_last_ms, s.loop_late_max_ms, s.loop_late_max_load_ms, s.armed_ms / 1000.0,
+        s.loop_late_last_ms, s.loop_late_max_ms, s.loop_late_max_load_ms, s.armed_ms / 1000.0, s.tick_source ? "qnx_timer_pulse" : "poll",
+        s.locked_down ? "true" : "false", s.notify_up ? "true" : "false", s.notify_pulses,
         s.load_ticks, s.load_missed, s.load_late_hist[0], s.load_late_hist[1], s.load_late_hist[2], s.load_late_hist[3],
         s.load_late_hist[4], s.load_late_hist[5], s.load_late_hist[6], s.load_late_hist[7], s.load_late_hist[8],
         s.load_late_hist[9], s.load_late_hist[10], s.load_late_hist[11], s.source);
@@ -147,15 +149,24 @@ static size_t state_json(char *o, size_t cap) {
         "\"last_dash_restart_ago_s\":%.1f,\"hog_procs\":%d,\"hog_left_s\":%.1f,\"partitions\":\"%s\",\"os\":\"%s\","
         "\"safety_cpu\":%d,\"dash_budget_pct\":%d,\"ncpus\":%d,\"trace_state\":%d,"
         "\"dev_pid\":%d,\"dev_clients\":%d,\"dev_reads\":%u,\"mode\":%d,\"safety_kills\":%u,"
-        "\"safety_rearm_ms\":%.2f,\"safety_sensor_back_ms\":%.1f},",
+        "\"safety_rearm_ms\":%.2f,\"safety_sensor_back_ms\":%.1f,\"dev_pulses\":%u,\"dev_notify_us_last\":%.1f,"
+        "\"dev_notify_us_max\":%.1f,\"dev_wakes\":%u,\"dev_wake_us_last\":%.1f,\"dev_wake_us_max\":%.1f,"
+        "\"dev_notify_us_p50\":%.1f,\"dev_wake_us_p50\":%.1f},",
         (t - sp.started_ms) / 1000.0, sp.safety_restarts, sp.dash_restarts, sp.dash_hang_kills,
         sp.last_dash_restart_ms > 0 ? (t - sp.last_dash_restart_ms) / 1000.0 : -1.0,
         sp.hog_procs, hog_left, sp.partitions, sp.os, sp.safety_cpu, sp.dash_budget_pct, sp.ncpus, sp.trace_state, (int)sp.dev_pid, sp.dev_clients, sp.dev_reads,
-        sp.mode, sp.safety_kills, sp.safety_rearm_ms, sp.safety_sensor_back_ms);
+        sp.mode, sp.safety_kills, sp.safety_rearm_ms, sp.safety_sensor_back_ms, sp.dev_pulses, sp.dev_notify_us_last,
+        sp.dev_notify_us_max, sp.dev_wakes, sp.dev_wake_us_last, sp.dev_wake_us_max,
+        sp.dev_notify_us_p50, sp.dev_wake_us_p50);
     int clients = 0;
     for (int i = 0; i < MAX_CLIENTS; ++i) clients += cl[i].fd >= 0 && cl[i].sse;
-    PUT("\"dash\":{\"pid\":%d,\"uptime_s\":%.1f,\"clients\":%d}}", (int)getpid(),
-        (t - shm->dash.started_ms) / 1000.0, clients);
+    char sbx[sizeof shm->dash.sandbox_detail];
+    snprintf(sbx, sizeof sbx, "%s", shm->dash.sandbox_detail);
+    for (char *q = sbx; *q; ++q) if (*q == '"' || *q == '\\') *q = '\'';
+    PUT("\"dash\":{\"pid\":%d,\"uptime_s\":%.1f,\"clients\":%d,\"uid\":%d,\"sandbox_uid\":%d,\"sandbox_checks\":%d,"
+        "\"sandbox_refused\":%d,\"sandbox_detail\":\"%s\"}}", (int)getpid(),
+        (t - shm->dash.started_ms) / 1000.0, clients, (int)getuid(), shm->dash.sandbox_uid, shm->dash.sandbox_checks,
+        shm->dash.sandbox_refused, sbx);
 #undef PUT
 #undef NUM
     return n;
@@ -257,6 +268,8 @@ static int load_page(const char *path) {
 int b360_dash_main(const b360_config *cfg) {
     shm = b360_shm_open(0);
     if (!shm) { b360_log("dash", "shared memory not found"); return 1; }
+    saf = b360_safety_map(0);
+    if (!saf) { b360_log("dash", "safety state not found"); return 1; }
     signal(SIGPIPE, SIG_IGN);
     b360_pin_others("dash");
     /* runaway dashboard: 15 ms of CPU per 100 ms at normal priority, then background */
@@ -283,6 +296,19 @@ int b360_dash_main(const b360_config *cfg) {
         usleep(250000);
     }
     fcntl(lfd, F_SETFL, fcntl(lfd, F_GETFL) | O_NONBLOCK);
+    /* Everything that needed root is done (CPU budget, page, socket): drop to an
+     * unprivileged user, lock the dangerous abilities, and prove it. */
+    {
+        int checks = 0;
+        int dropped = b360_sandbox_dash(1000, 1000) == 0;
+        b360_safety s0;
+        b360_safety_read(saf, &s0);
+        int refused = b360_sandbox_selftest(saf, s0.pid, shm->dash.sandbox_detail, sizeof shm->dash.sandbox_detail, &checks);
+        shm->dash.sandbox_uid = dropped ? (int)getuid() : -1;
+        shm->dash.sandbox_checks = checks;
+        shm->dash.sandbox_refused = refused;
+        if (checks) b360_log("dash", "sandbox self-test: %d of %d forbidden actions refused: %s", refused, checks, shm->dash.sandbox_detail);
+    }
     for (int i = 0; i < MAX_CLIENTS; ++i) cl[i].fd = -1;
     b360_log("dash", "dashboard up (pid %d) on http port %d", (int)getpid(), cfg->http_port);
 
